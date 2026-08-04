@@ -1,0 +1,42 @@
+import { store } from './store.js';
+import { api } from './api.js';
+import { mountSidebar } from './components/sidebar.js';
+import { mountDetail } from './components/detail.js';
+
+async function main() {
+  // 1. Load initial data
+  try {
+    const jobs = await api.listJobs();
+    for (const job of jobs) store.upsertJob(job);
+  } catch (err) {
+    console.error('Failed to load jobs:', err);
+  }
+
+  // 2. Connect SSE
+  api.connectSse((event, data) => {
+    switch (event) {
+      case 'snapshot':
+        for (const job of data.jobs) store.upsertJob(job);
+        store.setState({ stats: data.stats, blocked: (data.stats.blocked || 0) > 0 });
+        break;
+      case 'job.created':
+        store.upsertJob(data);
+        break;
+      case 'job.updated':
+        store.upsertJob(data);
+        break;
+      case 'job.deleted':
+        store.removeJob(data.id);
+        break;
+      case 'stats.changed':
+        store.setState({ stats: data, blocked: (data.blocked || 0) > 0 });
+        break;
+    }
+  });
+
+  // 3. Mount components
+  mountSidebar();
+  mountDetail();
+}
+
+main();
