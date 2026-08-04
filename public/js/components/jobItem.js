@@ -20,20 +20,37 @@ const STATUS_LABEL = {
   blocked: 'Bị chặn (đợi 30s)',
 };
 
-export function createJobItem(job, { selected, onClick, onDelete }) {
+export function createJobItem(job, { selected, onClick, onDelete, onRetry }) {
   const li = document.createElement('li');
   li.className = 'job-item' + (selected ? ' job-item--selected' : '');
 
-  const title = document.createElement('div');
-  title.className = 'job-item__title';
+  // Row 1: icon + title (or url fallback) + action buttons
+  const top = document.createElement('div');
+  top.className = 'job-item__top';
 
   const icon = document.createElement('span');
   icon.className = 'job-item__icon ' + (STATUS_ICON[job.status]?.cls || '');
   icon.textContent = STATUS_ICON[job.status]?.char || '·';
 
-  const text = document.createElement('span');
-  text.className = 'job-item__text';
-  text.textContent = job.title || job.url || job.id;
+  const title = document.createElement('span');
+  title.className = 'job-item__title-text';
+  title.textContent = job.title || job.videoId || job.id;
+  if (job.title) title.title = job.title;
+
+  const actions = document.createElement('div');
+  actions.className = 'job-item__actions';
+
+  if (job.status === 'error') {
+    const retry = document.createElement('button');
+    retry.className = 'job-item__retry';
+    retry.textContent = '↻';
+    retry.title = 'Retry';
+    retry.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onRetry(job.id);
+    });
+    actions.appendChild(retry);
+  }
 
   const del = document.createElement('button');
   del.className = 'job-item__delete';
@@ -45,13 +62,26 @@ export function createJobItem(job, { selected, onClick, onDelete }) {
       onDelete(job.id);
     }
   });
+  actions.appendChild(del);
 
-  title.appendChild(icon);
-  title.appendChild(text);
-  title.appendChild(del);
-  li.appendChild(title);
+  top.appendChild(icon);
+  top.appendChild(title);
+  top.appendChild(actions);
+  li.appendChild(top);
 
-  // Step label + progress (always show for active jobs, else step emoji)
+  // Row 2: url (truncated)
+  if (job.url) {
+    const url = document.createElement('a');
+    url.className = 'job-item__url';
+    url.href = job.url;
+    url.target = '_blank';
+    url.rel = 'noopener noreferrer';
+    url.textContent = job.url;
+    url.addEventListener('click', (e) => e.stopPropagation());
+    li.appendChild(url);
+  }
+
+  // Row 3: step + progress
   const isActive = ['fetching', 'expanding', 'waiting', 'blocked'].includes(job.status);
   const isTerminal = ['done', 'error'].includes(job.status);
   const showProgress = isActive || (job.progress > 0 && job.progress < 100);
@@ -67,7 +97,12 @@ export function createJobItem(job, { selected, onClick, onDelete }) {
   } else if (isTerminal) {
     const meta = document.createElement('div');
     meta.className = 'job-item__progress';
-    meta.textContent = STATUS_LABEL[job.status] || job.status;
+    if (job.status === 'error' && job.error) {
+      meta.textContent = `Lỗi: ${truncate(job.error, 80)}`;
+      meta.title = job.error;
+    } else {
+      meta.textContent = STATUS_LABEL[job.status] || job.status;
+    }
     li.appendChild(meta);
   }
 
@@ -78,4 +113,9 @@ export function createJobItem(job, { selected, onClick, onDelete }) {
 function formatEta(seconds) {
   if (seconds < 60) return `${Math.round(seconds)}s`;
   return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
+}
+
+function truncate(str, n) {
+  if (!str) return '';
+  return str.length > n ? str.slice(0, n) + '…' : str;
 }

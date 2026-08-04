@@ -11,6 +11,7 @@ class Worker {
     this.writeFile = deps.writeFile;
     this.sleep = deps.sleep || defaultSleep;
     this.transcriptsDir = deps.transcriptsDir || path.join(process.cwd(), 'transcripts');
+    this.getStats = deps.getStats || null;
 
     this.paused = false;
     this.busy = false;
@@ -149,6 +150,7 @@ class Worker {
     await this.store.update(job.id, patch);
     Object.assign(job, patch);
     this.bus.emit('job.updated', { ...job });
+    if (this.getStats) this.bus.emit('stats.changed', this.getStats());
   }
 }
 

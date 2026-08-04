@@ -137,14 +137,54 @@ body {
   height: 6px;
 }
 
-.job-item__text {
+.job-item__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+}
+
+.job-item__title-text {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.job-item__delete {
+.job-item__actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.job-item__url {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-decoration: none;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.job-item__url:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.job-item__icon {
+  flex-shrink: 0;
+  width: 14px;
+  text-align: center;
+}
+
+.job-item__delete,
+.job-item__retry {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
@@ -162,13 +202,26 @@ body {
 }
 
 .job-item:hover .job-item__delete,
-.job-item--selected .job-item__delete {
+.job-item:hover .job-item__retry,
+.job-item--selected .job-item__delete,
+.job-item--selected .job-item__retry {
+  visibility: visible;
+  opacity: 1;
+}
+
+.job-item__retry,
+.job-item--selected .job-item__retry {
   visibility: visible;
   opacity: 1;
 }
 
 .job-item__delete:hover {
   background: var(--error);
+  color: white;
+}
+
+.job-item__retry:hover {
+  background: var(--primary);
   color: white;
 }
 
@@ -189,23 +242,6 @@ body {
 
 .job-item:hover { background: #f0f3f6; }
 .job-item--selected { background: #e3f2fd; }
-
-.job-item__title {
-  font-size: 13px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.job-item__icon {
-  flex-shrink: 0;
-  width: 14px;
-  text-align: center;
-}
 
 .job-item__status-done { color: var(--success); }
 .job-item__status-fetching { color: var(--primary); }

@@ -60,6 +60,9 @@ export function mountSidebar() {
         onDelete: async (id) => {
           try { await api.deleteJob(id); } catch (err) { alert(err.message); }
         },
+        onRetry: async (id) => {
+          try { await api.retryJob(id); } catch (err) { alert(err.message); }
+        },
       });
       list.appendChild(item);
     }

@@ -7,6 +7,7 @@ const { attachSse } = require('./src/api/sse');
 const { attachRoutes } = require('./src/api/routes');
 const { expand } = require('./src/yt/expand');
 const { fetchTranscript } = require('./src/yt/fetchTranscript');
+const { computeStats } = require('./src/api/sse');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -23,6 +24,7 @@ async function main() {
     fetchTranscript,
     writeFile: (p, c) => require('fs').promises.writeFile(p, c, 'utf8'),
     transcriptsDir: TRANSCRIPTS_DIR,
+    getStats: () => computeStats(store),
   });
 
   // 2. Express
