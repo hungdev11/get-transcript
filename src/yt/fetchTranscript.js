@@ -1,21 +1,74 @@
-const { Client } = require('youtubei');
+const path = require('path');
+const fs = require('fs').promises;
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileP = promisify(execFile);
+const { runYtDlp } = require('./ytDlp');
 
-async function fetchTranscript(videoId, languages = ['en']) {
-  const yt = new Client();
-  const captions = await yt.getVideoTranscript(videoId, languages[0]);
+const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
+const WHISPER_MODEL = process.env.WHISPER_MODEL || 'base';
+const WHISPER_COMPUTE_TYPE = process.env.WHISPER_COMPUTE_TYPE || 'int8';
+const WHISPER_SCRIPT = path.join(__dirname, '..', '..', 'tools', 'whisper_transcribe.py');
+const AUDIO_DIR = path.join(process.cwd(), '.whisper_audio');
 
-  if (!captions || captions.length === 0) {
+async function downloadAudio(videoId) {
+  await fs.mkdir(AUDIO_DIR, { recursive: true });
+  const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
+  // Pick bestaudio; yt-dlp picks .m4a/.webm directly without ffmpeg postprocess.
+  await runYtDlp([
+    '--no-playlist',
+    '-f', 'bestaudio/best',
+    '--no-warnings',
+    '-o', outTemplate,
+    `https://www.youtube.com/watch?v=${videoId}`,
+  ]);
+  // Find the actual file (extension is decided by yt-dlp)
+  const entries = await fs.readdir(AUDIO_DIR);
+  for (const entry of entries) {
+    if (entry === `${videoId}.webm` || entry === `${videoId}.m4a` || entry === `${videoId}.mp4` || entry === `${videoId}.mp3`) {
+      return path.join(AUDIO_DIR, entry);
+    }
+  }
+  throw new Error('No audio downloaded');
+}
+
+async function transcribe(audioPath, language, videoId) {
+  const { stdout, stderr } = await execFileP(PYTHON_BIN, [
+    WHISPER_SCRIPT,
+    videoId,
+    language || 'en',
+    audioPath,
+    WHISPER_MODEL,
+    WHISPER_COMPUTE_TYPE,
+  ], { maxBuffer: 50 * 1024 * 1024 });
+  if (stderr) {
+    // whisper prints progress to stderr; only surface if exit was non-zero (handled by catch)
+  }
+  const parsed = JSON.parse(stdout);
+  if (!parsed.segments || parsed.segments.length === 0) {
     throw new Error('No captions available');
   }
+  return parsed;
+}
 
-  const segments = captions.map(c => ({
-    start: c.start / 1000,
-    duration: c.duration / 1000,
-    text: c.text,
-  }));
-  const text = segments.map(s => s.text).join(' ').trim();
-
-  return { segments, text };
+async function fetchTranscript(videoId, languages = ['en']) {
+  const language = languages[0] || 'en';
+  const audioPath = await downloadAudio(videoId);
+  try {
+    const result = await transcribe(audioPath, language, videoId);
+    const segments = result.segments.map(s => ({
+      start: s.start,
+      duration: Math.max(0, s.end - s.start),
+      text: s.text,
+    }));
+    const text = segments.map(s => s.text).join(' ').trim();
+    return { segments, text };
+  } finally {
+    // Always clean up audio file
+    try {
+      await fs.unlink(audioPath);
+    } catch {}
+  }
 }
 
 module.exports = { fetchTranscript };
