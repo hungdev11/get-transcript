@@ -71,6 +71,15 @@ describe('API integration', () => {
     expect(store.get(created.body.id).status).toBe('queued');
   });
 
+  test('POST /api/jobs/:id/retry trên job đang xử lý -> 409', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await store.update(created.body.id, { status: 'fetching' });
+    const res = await request(app).post(`/api/jobs/${created.body.id}/retry`);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('IN_PROGRESS');
+    expect(store.get(created.body.id).status).toBe('fetching');
+  });
+
   test('POST /api/jobs/resume resume queue', async () => {
     const j1 = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/a' });
     await store.update(j1.body.id, { status: 'blocked' });

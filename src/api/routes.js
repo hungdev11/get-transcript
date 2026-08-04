@@ -42,6 +42,9 @@ function attachRoutes(app, { store, bus, worker }) {
   app.post('/api/jobs/:id/retry', async (req, res) => {
     const job = store.get(req.params.id);
     if (!job) return res.status(404).json({ error: 'Không tìm thấy job', code: 'NOT_FOUND' });
+    if (['expanding', 'waiting', 'fetching'].includes(job.status)) {
+      return res.status(409).json({ error: 'Job đang được xử lý', code: 'IN_PROGRESS' });
+    }
     await store.update(job.id, { status: 'queued', error: null, progress: 0 });
     bus.emit('job.updated', store.get(job.id));
     bus.emit('stats.changed', computeStats(store));

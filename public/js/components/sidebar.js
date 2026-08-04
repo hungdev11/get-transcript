@@ -31,6 +31,14 @@ export function mountSidebar() {
   });
 
   store.subscribe((state) => {
+    // Header stats
+    const el = document.getElementById('stats');
+    if (!el) return;
+    const s = state.stats || {};
+    el.textContent = `Tổng: ${s.total ?? 0} · Xong: ${s.done ?? 0} · Lỗi: ${s.error ?? 0} · Đang chờ: ${s.queued ?? 0}`;
+  });
+
+  store.subscribe((state) => {
     // Render list
     const jobs = Array.from(state.jobs.values())
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));

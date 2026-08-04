@@ -26,7 +26,8 @@ class JobStore {
   }
 
   async _save() {
-    const arr = Array.from(this.jobs.values());
+    // transcriptText cache trong RAM, không persist xuống đĩa (xem spec line 131)
+    const arr = Array.from(this.jobs.values()).map(({ transcriptText, ...rest }) => rest);
     const tmp = this.filePath + '.tmp';
     await fs.mkdir(path.dirname(this.filePath), { recursive: true });
     await fs.writeFile(tmp, JSON.stringify(arr, null, 2), 'utf8');

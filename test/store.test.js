@@ -35,6 +35,24 @@ describe('JobStore', () => {
     expect(content.find(j => j.id === job.id)).toBeDefined();
   });
 
+  test('_save không persist transcriptText (RAM-only)', async () => {
+    const job = await store.add({ url: 'https://youtu.be/abc' });
+    await store.update(job.id, {
+      status: 'done',
+      transcriptText: 'should not be persisted',
+      transcriptSegments: [{ start: 0, duration: 1, text: 'hi' }],
+    });
+    const file = path.join(tmpDir, 'jobs.json');
+    const content = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const persisted = content.find(j => j.id === job.id);
+    expect(persisted).toBeDefined();
+    expect(persisted.transcriptText).toBeUndefined();
+    // transcriptSegments vẫn persist (chỉ transcriptText bị strip)
+    expect(persisted.transcriptSegments).toBeDefined();
+    // Vẫn còn trong RAM
+    expect(store.get(job.id).transcriptText).toBe('should not be persisted');
+  });
+
   test('init load lại từ file', async () => {
     const job = await store.add({ url: 'https://youtu.be/abc' });
     const store2 = new JobStore(store.filePath);

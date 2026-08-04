@@ -75,6 +75,8 @@ describe('Worker', () => {
     worker.resume();
     await worker.processNext();
     expect(store.get(job.id).status).toBe('error');
+    // Sau khi fail lần 2, worker phải pause lại để queue không drain tiếp
+    expect(worker.paused).toBe(true);
   });
 
   test('emit events qua bus', async () => {

@@ -107,6 +107,7 @@ class Worker {
           // Nếu đã bị block trước đó (error chứa "đợi 30s") -> chuyển sang error
           if (job.error && job.error.includes('đợi 30s')) {
             await this._transition(job, { status: 'error', error: 'YouTube blocked IP (sau retry)' });
+            this.pause();
             return;
           }
           // Lần đầu bị block: set blocked + pause, retry sẽ ở processNext kế tiếp
