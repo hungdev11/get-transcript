@@ -1,0 +1,577 @@
+Let's semester, we are going to analyze a question together, which is how do societies behave?
+What do we do? What motivates us? What drives us?
+And there have been different theories as we are derived human behavior.
+Let's go over some theories.
+The first theory comes to us from religion.
+And the idea is that we are all driven in a war between good and evil.
+There's a good side to us and there's an evil side to us.
+There's Satan and there's God.
+and we are causing a battle in ourselves, okay?
+Do we move towards Satan or do we move towards God?
+And that's the core of human civilization.
+So religion is meant to give us the strength
+to show us the path towards goodness, okay?
+That's one theory.
+Another theory is
+is comes to us from biology.
+Okay, and the idea is sets.
+We want to pass on our genes forward,
+because that's important, our existence.
+If we cannot have children, we all will die.
+So the point of existence is to have children
+and have them pass on their genes to others, okay?
+And for males and females, life is different because as a man, you have a penis.
+And all you have to do is stick your penis into a woman and you're good.
+And that's all you have to do.
+So you want to stick your penis in as many women as possible.
+And that's the point of existence.
+But as a woman, you're life is different because it's hard to give birth.
+It takes nine months to incubate the child in your womb, and then pet childbirth is the most painful experience.
+Anyone who ever experienced, and then the child looked like 16, 18 years to raise the child to maturity.
+So, the huge investment on your part.
+So, as a female, you have to be very cautious, very careful about who you marry or who you have sex with.
+And so life is a struggle between men who aren't put their penis into anything and women who want to be careful about who they marry.
+Okay?
+So that's the idea of biology.
+Then of course you have the idea of race and culture.
+That the world is a struggle between these different races and cultures or dominance.
+And each race, each culture has their own characteristics.
+Okay, so maybe the yellow rays, it's a very clever, but they're very weak, and then the white rays are brave, but kind of stupid.
+And the black people are like, anyway, anyway, that's another theory.
+I'm not saying it's correct, I'm just saying it's a theory that people believe it.
+Then you have economics, and what they believe is that you are driven by money or self-interest.
+We want to make as much money as possible, and that's what drives us.
+That's pretty simple.
+The last big theory is the idea of liberalism.
+But it comes from the Enlightenment and here the theory is that history is a progress towards enlightenment,
+to rationality, to truth and to justice.
+So the inability of history of human development is towards paradise, towards heaven.
+And maybe, you know, we go off track now and then, but inevitably, we move towards God.
+Okay, and this comes to us from the enlightenment.
+We call this liberalism.
+Okay, so these are five theories, there are others.
+But these are five theories that show you the diversity, the variety of ideas out there.
+What I will do this semester is present to you another theory,
+theory, which I call Game Theory. And my argument to you is that Game Theory is the best way
+to understand how humans behave. What drives nations, what drives societies, what drives humans.
+Okay? So that's my argument to you this semester. So the entire semester, we will study
+game theory. All right, so what is game theory? All right, game theory is very simple.
+The idea is that there are three components to a game, just three aspects to a game.
+They're the players, the participants. Okay? Then there are the rules,
+or the constraints, and mathematics, we would call this the boundary conditions, the limits
+to the game.
+The third aspect are the incentives.
+Basically, how do you win this game?
+What do you get from this game?
+My argument to you, this semester is that if you study all three,
+Okay, if you got to figure out who the players are,
+if you understand the rules,
+if you understand the incentives,
+then you understand how the game works,
+and then therefore you can predict how the game will turn out.
+Okay, that's the skill that I want to teach you this semester.
+And what I want to show you, what I promise you is that,
+If you learn game theory, there will be three major benefits to you as a student.
+Again, if you don't have to learn game theory, you don't have to come to class.
+But if you tit-spend the effort to learn game theory for me, then three things will benefit you.
+The first benefit is that you become a better person.
+The point of education, guys, it's not to get good grades or get university or get a good job.
+What I believe is the point of education is to make you a better person,
+which means that you are a much more thoughtful person who can better analyze yourself in the world around you.
+That's the solution, make better decisions. That makes you a much more curious,
+much more moral and much more imaginative person, okay?
+So one benefit of learning game theory is you become smarter and therefore you can help me pump a better person
+Okay, that's number one
+Number two is
+You'll be able to understand the world
+That we live in because this world is kind of stupid, okay, so you may have heard that don't Trump
+And they make a military went into Venezuela for no real, for no kidding me, he said,
+kidnapped a president of Venezuela, which is against, which is against a national law,
+and then brought him back to New York City, where he was then trial.
+It's really stupid, what happened?
+But then, but our class, it's not meant to say, this is stupid, or this is wrong, because
+we all know it's stupid and wrong.
+You're trying to figure out why this happened and what this will lead to and so we will
+be in this class studying and analyzing current events to understand how the world really
+works, why can't behave the way they do and understand how the game of the world works
+and this requires you to actually follow the news.
+It's not hard to spend five minutes and just read up on the news but we'll be looking
+at the door in Ukraine, we'll be looking at a new war between Israel and Iran, we'll be looking
+at what's happening in South America, we'll be looking at the conflict between China and Japan,
+we'll be looking at the relationship between the United States and China, okay? So this is
+relevant to your lives because you'll be, you will eventually have to work and live in this
+really screwed up world that we live in, okay?
+On the third benefit is once you understand the game, you will have predictive powers.
+You'll be able to understand how the world would evolve.
+You'll be able to analyze your own life and understand how you would evolve.
+that gives you control, sovereignty over your own destiny.
+Okay, that's my problem with you.
+If you actually spend the time to listen carefully in class,
+to participate fully, to follow news,
+and spend the entire semester doing so,
+then these three benefits will start to accrue in you.
+This is a lifelong struggle to learn game theory.
+more than you are, I've got more experience than you. But I want to show you how to
+look at the world for game theory. Another phrase that you learn in school is, I'm going
+to teach you how to think critically about the world. I'll just teach you how to think.
+or we clear any questions before I move on.
+All right, so this is an over abstract.
+And so what I'm going to do now
+is I'm going to use an example of a game
+to show you how game theory works, okay?
+All right, so let's use a really simple game, okay?
+Let's imagine there are five boys and five girls
+and they want to get married, okay?
+So these are the players, and what we're going to do is we're going to find up them up into
+male and female. Then what we're going to do is we will rack the males and the females.
+So we're going to rank 10 players, and to 5, 4, 3, 2, 1, 5, 4, 3, 2, 1.
+And so how do we rank them?
+We'll rank them according to their attractiveness using three criteria.
+the first is jeans. The second is wealth and the third is status. Okay, so jeans is very simple. It means that you are a good looking.
+It means you're tall. It means you're healthy. You will live a long time. Okay, jeans is pretty simple understand.
+Well, just means that you are family, have a lot of money.
+Status means that you have a lot of friends, you have a high status job, you come from
+a really powerful family, okay?
+So these are the three criteria that we can use to judge a person's attractiveness.
+And then what we can do is rank them from 5 to 1.
+means really the best one means the worse, okay? And we can rank all 10 according to these metrics.
+So according to biology, what we call evolution in biology, or evolution in psychology,
+we're always trying to find the best genes to procreate, because this ensures that our genes
+pass on. Okay? So remember that men have a penis which they can stick into anything, woman
+have to give birth, so the strategies are different. Okay? So basically five, number five is
+trying to have sets with all five women, right? That's his strategy. But if you want number five,
+watching a sure that she only gets five, okay? So these are different strategies and
+in this, according to evolution of psychology, all five of these females should try to
+procreate with number five, okay? But we know you can't do this, it's suicidal.
+Why is it suicidal?
+Because the human rights crucified, right?
+It'd be idiotic to do something like this.
+We're all five women are just trying to marry this one guy.
+It may be him, okay?
+But these three are eliminated.
+Because then you're society would collapse.
+You can have that many children.
+So this can possibly too, right?
+So let's figure out what rationally what should happen.
+Okay. All right. So let's think about this rationally.
+Or from an economics perspective. All right. So again, number five,
+he's trying to maximize the game. So he's trying to sleep with all five women, okay?
+The problem if he does that is these five note are all being played. And they recognize that
+this guy is pi an asshole. So, five, the best woman is like, you know what, there's
+not much difference between four and five. So, I'll just go marry this guy. Right? So, number
+four is gone. Number four is like, you know what, five is probably making a good decision.
+So, I'll just go marry number three. Right? And then what happens now is that five
+By trying to marry all the woman, it's stuck with the worst choice.
+Right?
+So that's not a suit for him.
+He's stuck with number one.
+But guess what?
+If any of these guys try this crap, the same thing happens for him,
+where four is like, you know what?
+I can't get five, but I'll try to get four and three together.
+And then three is like screw you.
+I'm going to go and marry two, four is going to marry three.
+Then he's stuck with one as well, or he's just alone.
+So if they try to individually maximize their outcome,
+they all get screwed in the end.
+So the only way out of this is to think cooperate.
+And the best way to cooperate is basically five is like,
+you know what, screw this.
+I'm not going to go after four or three.
+I'll just have five.
+Four is like, yeah, I'll just go married four.
+No dating, no games, I'll just go marry four and three, marry three, two, marriage two, and one, marriage one, okay?
+And the word allows perfect. Everyone has a husband and wife and they can now just have children and the world is perfect.
+And this is actually the best strategy for all the players, right?
+We call this the word and game theory we call, we use for this, it's called the Nash equilibrium.
+That ain't Nash equilibrium just means that you always switch a state in which all the players
+maximize their outcome the Nash equilibrium and so the world makes sense now.
+There's a problem with this though.
+The problem is in real life no one does this.
+Okay? In real life, no one actually follows this rule.
+Naturally, it's a theory we made up.
+But in real life, that's not what happens.
+What happens in real life is we choose to be suicidal.
+Okay? So let me tell you about a game I played.
+So last year I was teaching this class and asked the boys and asked the girls.
+If we tell you now 30 years old, right, your parents are pastoring you to get married.
+And you've been on the dating market for 10 years.
+There's really no one that you think is perfect for you.
+You've just, you've, you've, have basically given up on love.
+Imagine that you want to get married now and tell me what is the minimum requirement you need
+in order to agree to marry someone else, okay? What's a minimum, okay? And then I have
+the boys and the girls with unrespons. The boys were pretty simple, right? Well, you know,
+as long as she likes me and as long as I put my penis into her, I'm good, okay? It's that simple, okay?
+It really is. Guys are like, yeah, I'll settle for anything. That's the boy, right?
+Girls, we're different. Girls, we're like, okay, if I don't love him, if I'm not even a factor to him, I need about a million dollars a month.
+Yeah, I need about a million dollars.
+Last semester. Okay, all right, so, let's make no sense, right? So, in theory, in theory, we should follow the next day.
+In theory, we should follow an actual equilibrium.
+But in real life, what happens is this.
+All the girls want this one guy, okay,
+and name number four, the second one for number four,
+but three, two, one, they don't want.
+And we know, because just look at the world around you.
+Look at these billionaires, right?
+Like, Ellen must.
+How many wives does he have?
+How many children does he have?
+All the women in the world, many, not all, but many,
+just want to marry actors, like Brad Pitt,
+Billionaires, like Ellen Musk, right?
+And three, two, and one, what do they do?
+Well, they watch Netflix, they watch porn,
+they play video games, they give it up online, okay?
+They're like, we don't care.
+We call these people in cells, right?
+Involuntary celibates, because basically, they could not give it up on life and life is giving up on them.
+So this entire competition is between number 5 and 4 for all the women in the world.
+And this is, again, suicidal.
+This will lead to the death of humanity.
+And the question now is, okay, why are we suicidal?
+And so let's look at game three analysis, right?
+The players, the rules, and incentives.
+We know what the players are, the players are doing stupid things.
+The rules, we know, okay, but incentives is something that we have to think about.
+Why the behavior like this?
+And the answer is, because they're not interested in sex or percoration.
+What they're interested in is status.
+Okay, that's the danger play, status.
+I don't want to marry someone, that's children.
+I don't marry someone, so I can take a picture of her
+and post it on Instagram, so I can get a lot of links.
+I want to marry someone, so I can walk over in the mall
+and all the guys are jealous.
+I want to marry someone who can brag about, okay?
+It's a game about status.
+Not a game about sex or proclamation.
+You understand?
+They are not pure, not being rational here.
+People are trying to maximize their status in life.
+And that's why everyone's being hate like this.
+Number, she may be the other swim in the world,
+but she's still like, you know what?
+It's still my choice when I have kids.
+And having kids is a pain in the ass.
+So if I'm gonna make the sacrifice,
+guy better be good looking okay or this guy better be rich otherwise why would
+I'm not kids okay so this is why people behave the way they do and if you
+think about this way what you recognize is that people are rational but
+to understand why the rational you have to figure out what they gain is okay but
+But then this leads to a short question which is, okay, well, clearly this is wrong because
+if we behave like this for our human history, we wouldn't be here today, okay?
+How is it that we have this game today and we're going to die, but we've also come from somewhere
+we've been around for like a long time, so how is it that humans have survived for so long
+doing these two things?
+And the answer is, basically game changes over time
+according to the superstructure of society.
+The superstructure.
+The superstructure is what determines the nature of the game.
+superstructure is just think about the big picture, right?
+How many people are there?
+Is this society wealthy or poor?
+Are there enemies to this society?
+This is the superstructure, the big picture,
+demographics, economics, culture,
+politics, religion, and these things together is what determines the nature of the game.
+So let's look at three examples of superstructure.
+Example one is you have a low population, decide, okay, low population is like to be
+200 people, 200 people, okay, a village, basically.
+They are poor and low technology.
+Low technology means they don't have access to clean water.
+They don't know what hygenus, they don't understand what germs are, so it's very easy for
+a woman to die in childbirth and low competition.
+Low competition just means that there are no competing villages against them.
+Okay, so that's one kind of a superstructure.
+The earliest superstructure of human society, okay?
+Then you have maybe growing population, okay?
+So maybe we're talking about like,
+maybe 10,000 people, 20,000 people.
+They are now growing in wealth, growing wealth.
+They have some technology.
+Meaning they have access to clean water,
+and they have high competition, okay?
+Meaning that they're competing against different
+villages and societies around them.
+That's another infrastructure.
+Now, the third infrastructure is overpopulation,
+which is where we live in today, where you're
+in trying to have a building people.
+That's a lot of people, too much wealth.
+So if you're being a quality, right?
+And then you have high technology.
+This high technology means that every woman who
+gives birth when I die.
+and every child born will live off, we'll live, okay?
+And then you have something called equal limpium.
+equal limpium just means that, yeah there's competition,
+but they're not gonna go to war against each other.
+The world is basically peaceful, okay?
+And according to superstructure,
+the game is gonna change.
+So let's go back to the game, okay,
+we have 10 people.
+And a low population,
+poor society, guess what? They're not going to date. What they're going to do is, they
+might get married, but they're going to have sex with each other. Why? Because as a woman,
+the only way to ensure that your child survives is if all the men in the village want to
+protect and nurture the child. Then we'll do that if they believe that the child could be theirs,
+So the woman will maybe have a husband but the woman will also choose to sleep with other men to disguise paternity.
+That's what makes sense.
+So there's your own dating.
+There's just lots of lots of sex in order to maintain social cohesion.
+Now in a superstition number two, there's your own dating either.
+Why this society is in competition with other societies and they need to have as many children as possible.
+So what the solution here is that our range marriages, a range marriages, where, you know, who cares who you marry?
+Just have lots of kids, okay?
+There's no dating either. Just have lots of kids. You marry who your parents tell you to marry.
+You marry someone that you know. You marry your childhood best friend. Who cares?
+Okay, but you marry someone. You have lots of kids.
+Okay? That's superstructure number two.
+So, what's going on with three is the one we live in and here you have a dating game, right?
+Because the odds of you updating status is really, really low, okay?
+And the other way that you can change your status is by mirroring up, and that's why you have a dating game.
+a dating game is opportunity for you to find someone better than your social demographic graphic
+circumstance can suggest. And that's why you have low decreasing fertility rate. We're over time
+These are the dating game, societal collapse.
+Doesn't make sense.
+All right.
+So, now you're the government.
+And, or on the world,
+women who are wealthy,
+educated are refusing to have children,
+especially in these Asia.
+Right now, the fertility rate in China is about one.
+Okay? About one.
+The placement rate that you need is a 2.1.
+So just to maintain your current population levels,
+every woman in China needs to give birth
+to at least two kids.
+But right now, on average,
+what an archers have, one kid, only in China.
+And the worst thing is that this trend is increasing.
+So five years ago, the fertility rate was maybe 1.7.
+it's one. So the trend is very, very negative, okay? So the ones on the world are trying
+to figure out what to do. How do you convince women to have more kids? And what we've discovered
+is it's impossible.
+We can pay you more money, like I do in South Korea,
+guess what, it doesn't work.
+These people don't want money, they want status.
+And status is a zero-sum game.
+Money is infinite, but status, power is a zero-sum game.
+So we have overpopulation, we have too many people
+competing for two-statt positions.
+You have decreasing, and there's nothing
+you can do about it.
+The moment you give woman choice,
+they choose to improve their lives
+by married someone better.
+Okay?
+Now all but most.
+And so over time, what happens is
+your society collapses.
+If you look at history,
+they're best indicator
+that a society is about the collapse is
+if the woman who are wealthy and educated,
+if they refuse to have children.
+This is the same, this is what happens to the Romans, who collapse, this is what happened to many empires, this is what's happening around the world today in America, in Britain, in Europe, in China, and this tells us that society is collapsing.
+So in other words, what this really is, okay, these superstructures, it tells us the life cycle of civilization, right?
+So, this is when, when civilization is young, then it matures a gross and then it collapses.
+Okay?
+And it's just like that history,
+all civilizations go through this process of birth,
+maturation, and then collapse.
+And there's no way around it.
+So, the power game theory is that despite studying one aspect, if I just said this game,
+I figure out who the players are, the rules, and incentives, I figure out what the
+superstructure of the civilization is.
+And then once I have these two, I can now figure out where it came from and where it's going.
+That's what I want to teach you in this class.
+How to analyze a situation.
+So you understand the players, the rules and incentives,
+which will give you insight into a super structure
+so that you can figure out where it came from
+and then you can also predict where it's going.
+All right?
+So, but you can also look at the super structure
+and figure out what the game is being played.
+Okay, so this is one example,
+But throughout this semester, we're doing many different examples of game theory.
+Is this clear so far?
+Or any questions?
+Any comments, any questions before I move on?
+All right.
+All right. So let's just look at some basic,
+hmm, facts.
+Okay.
+All right.
+This is a map of the world.
+Okay?
+As you can see,
+okay.
+Oh sorry.
+So the color scheme is this.
+The red is where the population, the society, has an above replacement for 30-rate,
+so above 2.1.
+It's dark red, like here in the middle of Africa, it's 6 to 7, or 6 above, okay?
+And why is it?
+That the case?
+These Africa in this situation, where there's a growing society with middleing
+tech, so a lot of people die, lots of competition, so to survive, families have to
+give birth to a lot of kids, okay, they don't choice in a matter. But then you move to the
+rest of the world, okay? So this is North America, Europe, and East Asia, the three wealthiest
+parts of the world, and guess what? The fertility rate is collapsing, because now we've
+entered the end game where it is overpopulation, too much wealth, so too much inequality, and
+so women are forced to pick the best possible mate, or not have children at all, right? And
+here in the situation is very, very dire.
+The American and Europe are kind of okay
+why these immigration, because even though
+they're woman are not having children,
+they can choose to import people for their labor force.
+But East Asia is really, really screwed, guys, okay?
+So just look at this region, okay?
+So China is one, but the worst is North Korea.
+sorry, South Korea. South Korea has a lowest population rate in, sorry, the lowest
+fertility rate in the world. They're at at between 0.6 to 0.8. So they're probably
+gone into the years time. It's so bad that when you go to South Korea, their signs
+outside restaurants that says, no box and no kids. They think that kids are a problem.
+Okay? So, you look at the these areas. Again, there are poorer. So, women are forced
+out more children in order to survive. Okay? But you look at wealthier areas. Well,
+they've got to be gone in a hundred years time. Okay? It's total collapse. The solution
+the humans are choosing right now is to import immigrants, okay, especially so these are the
+trends right now. And it's causing a lot of disruption in society because guess what guys,
+people don't like outsiders, people don't like immigrants. But they don't have a choice of matter
+because along with the fertility crisis, it's the aging crisis where your population is getting
+order and order. Okay? So life the world is not a simple. If you want to know who will rule
+the world and your time, hide yours time, just figure out which society, which society, do
+wealthy, educated women choose to have children. And then that society will rule the world.
+Okay? It's not simple, right? Well, unfortunately, if you do it that way, you get a really, really
+really disturbing answer, okay, so this is per capita GDP, okay, so how much people
+people make, all right, so obviously if you're zero, you're very poor, and if you move
+to over here, you're very wealthy, okay, so the United States is the wealthy side in the
+world, right? Sure, we're going to understand that. Then this is the fertility rate, which
+tells us how many children women have on average, okay? So again, 2.1 is replacement rate,
+okay? 2.1 is replacement rate. So yeah, let's say it's actually, but a little bit
+of the placement rate, but do I say something like a care because it can import immigrants,
+okay? China is probably around here somewhere, okay? Angola is up here, but it's poor. So
+Well, what this not tells us is a country that is most likely to be dominant next to
+the years is, this country is real, okay?
+It's it is the only wealthy Western high-tech society in which women choose to have more than
+two kids.
+Okay, this is what game theory teaches us and yeah, I know there are people like, yeah, but
+wheel, it has 9 million people and it's in middle of a desert and everyone hates a real.
+I understand I think it very much, okay? I understand that. But if you just analyze how
+the game works, okay? If you're just looking at it objectively from a game theory perspective,
+you are forcing to include that issue real right now has the major advantage over what everyone
+Now, it is possible that studies will change the fertility rate as the world changes, okay?
+But I'm saying that given the current state of things, it's real.
+Their growth trajectory is very high.
+But then the question I'm asking is, okay, why is it that it's real?
+They are different from everyone else, and the answer is because the world hates them,
+because they think they are different from everyone else and they must unite together to survive.
+So, in this real, fertility is status.
+Okay? If you are a woman and you give birth to a lot of kids that means that you love
+issue. That means that you are doing what you can in this war for survival. It means
+you are a patriot. Okay? But this actually was religion. So what the West has done
+is not only has it created a dealing game where one can choose to have kids, but the Western
+world has also given up on religion and embraced materialism. So what is valued in our world,
+in the West, it's not patriotism or love of family or religious duty, it's just how many
+to Instagram followers you have. It's how many YouTube subscribers you have. It's how many,
+how much money you have. Okay, that's all that matters.
+So given the current state of events, it's very hard for the Western world and really for China
+to survive next to the years, okay? And I know like, well, China's a billion people. So even though,
+Oh, you know, we're only giving birth to 10 million kids a year.
+We'll still be around for a long time, okay?
+So I just read by 2100, China will be a little bit of a population
+about 600 million.
+That's still a lot of people, man.
+Okay.
+Here's a problem though.
+Okay, this is a South Korea.
+South Korea is like the worst case scenario.
+And for self-created, this is actually the best case scenario where, okay, given current trends,
+and let's pretend that, living bad happens with self-created.
+Well, by the year 2100, you have a situation like this, where the average majority of people are over 65,
+and you have no kids, okay?
+That is a zombie society where no one works and everyone just, I don't know, walks around the park every day.
+No one works, so they call me as collapsed.
+Okay, so look a little bit of a trend where we are now in here, okay, when the majority it's still a working population, which is good, you need that for the economy, but by the time you hit 2040, okay, if you've got this huge dependency and a creating population, okay, do you guys see this, where we are, and there's a weird 2020, okay, all right, so it's still not too bad, but by the time you hit 2040, look at this.
+Okay, look at this, look at this, where you actually know kids, and then you have lots and lots of retirees, okay?
+And then by then you hit 2060, oh my god, right?
+Your population has decreased by half, I think, the percent, all right?
+So, if things are stay the same, if nothing happens,
+South Korea will be dead, and I don't know, by 20, 150, okay?
+Best case scenario.
+But what we know from history is that society is not binotually.
+Eventually, South Korea will be forced into wars.
+They're going to crisis.
+So this trend will just increase.
+And so, if North Korea got passed from the 80, I'd be very surprised, okay?
+I'd be surprised by 2040, South Korea, work to face collapse as a nation state, because
+you need these people to work, but guess what, you also need them to fight wars.
+So, North Korea ever threatens to have Korea, most of your out of population be dead, okay?
+So, soft Korea cannot fight a war now.
+The prospects for soft Korea is utterly hopeless.
+There's nothing soft Korea can do all about this
+because soft Korea is extremely,
+materialistic society where when we get ahead,
+it's by making a lot of money, okay?
+And if you're a middle class person in soft Korea,
+and it's no sense for you to have three kids.
+It makes sense for you to have one kid
+and put all your resources into this one kid
+and the hopes that he passes the project examination
+gets you in a good university and then gets a good job
+at some son, which is the only company in South Korea, okay?
+Sem Son, all right?
+So the situation is pretty dire in South Korea, all right?
+Okay, that's it for today.
+Any questions, guys?
+About what we've learned.
+Okay.
+So, for the last graph that we talked about Israel and I've noticed that the Saudi Arabian
+that is also like at now bad GDP per capita and for two-thirds so for Saudi Arabian
+maybe I'm wrong like stereotypically that they didn't receive much hate as Saudi so what
+they like at the similar position as it's real.
+Okay, that's actually really good question, okay?
+All right, so, sorry Ruby, as you can see from this map,
+has, it's a very, what's society, and families have about
+focus on average. All right, so, so, sorry, Ruby, it's actually an
+outlier, and the reason why is that it gets
+all the money from oil, oil revenues, okay? So it sells with oil around the world. What does
+it do? I could have a welfare state using this oil. So you're incentivized to have
+many children as possible because a government will pay for it, free schooling, free health care,
+free housing, and then a guaranteed job. So it's basically socialism. It's also a Muslim country,
+so you have this religious duty imperative to have as many children as possible.
+But the problem side of Ruby is that I get human capital, where it is not really a more
+society in which people are obligated and they're contributing to the economy.
+It's trying to grow terrorism, it's trying to develop its human capital, but it doesn't really work.
+So, so you're right in that sort of media, it seems to be doing well, but it's not really, okay?
+But also, people will argue about Israel as well, where like, well, Israel gets all the money from the United States.
+And it's the American military that supports Israel.
+That's two to certain extent.
+But I would argue that you'd actually go to Israel.
+You'll see that as an open, dynamic society in which you're allowed to ask questions.
+questions, would you allow to criticize a government in which you are giving a lot of opportunities
+for social mobility, okay? So Israel has democracy, it has innovation, okay? It has
+technology, okay? And Saudi Arabia doesn't have these things. If you want to be a really
+strong nation, that you need innovation, you need openness, you need technology, okay? It's also really
+highly educated, right? It doesn't make sense, right? So, Saudi Arabia, it's really an outlier here,
+all right? But the problem is what happens if a Saudi Arabia runs out of oil, right? Or this is a
+warning Middle East, then Saudi Arabia is kind of screwed, all right? But you know, Saudi Arabia,
+And that's a lot of money, and maybe, okay, so so game theory doesn't give us the answers.
+Game theory, it just gives us a guide to ask questions and do research.
+Okay, doesn't make sense.
+Yeah.
+What's your about?
+Like, when is this data?
+It's, it's rules about 2,000 and 9, right?
+So how about now?
+Did it change a lot or like, is there anything change?
+Okay, yeah, so you asked about the sourcing of the data, okay, and you're right in that they'll be fluctuation, okay?
+But the, um, but this is 2024, okay, 2024, and this is Israel right here, okay?
+All right, so if it's red, it's a buffer placement, all right, and if it's just Google,
+Israel population, fertility rate, Israel is the only wallfinational world that has the
+bulk replacement, fertility rate, okay, all right, okay, and any more questions, guys?
+All right, great, so I will see you guys in this class.
