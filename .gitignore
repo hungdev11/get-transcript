@@ -1,0 +1,6 @@
+node_modules/
+data/jobs.json
+data/jobs.json.tmp
+transcripts/
+.DS_Store
+*.log
