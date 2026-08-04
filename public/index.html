@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Transcript</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="header">
+    <h1 class="header__title">YouTube Transcript</h1>
+    <div class="header__stats" id="stats"></div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <form class="input-form" id="input-form">
+        <input
+          type="text"
+          class="input-form__field"
+          id="url-input"
+          placeholder="Dán link YouTube (video hoặc playlist)..."
+          autocomplete="off"
+          required
+        >
+        <button type="submit" class="input-form__submit">+ Thêm</button>
+      </form>
+      <div class="block-banner hidden" id="block-banner">
+        <span>⚠ YouTube đang chặn IP. Đợi rồi bấm [Resume].</span>
+        <button id="resume-btn">Resume</button>
+      </div>
+      <ul class="job-list" id="job-list"></ul>
+    </aside>
+
+    <section class="detail" id="detail">
+      <div class="detail__empty">
+        <p>← Chọn một video để xem transcript</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+  <div class="modal hidden" id="preview-modal"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
