@@ -50,6 +50,7 @@ class JobStore {
       playlistOrder: null,
       videoId: null,
       languages: ['en'],
+      step: null,
       createdAt: now,
       updatedAt: now,
       ...partial,

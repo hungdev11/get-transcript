@@ -29,8 +29,19 @@
         <span>⚠ YouTube đang chặn IP. Đợi rồi bấm [Resume].</span>
         <button id="resume-btn">Resume</button>
       </div>
+      <div class="total-progress">
+        <div class="total-progress__label">
+          <span>Tổng tiến độ</span>
+          <span id="total-progress-text">—</span>
+        </div>
+        <div class="progress-bar progress-bar--lg">
+          <div class="progress-bar__fill" id="total-progress-bar" style="width: 0%"></div>
+        </div>
+      </div>
       <ul class="job-list" id="job-list"></ul>
     </aside>
+
+    <div class="resize-handle" id="resize-handle" title="Kéo để thay đổi độ rộng"></div>
 
     <section class="detail" id="detail">
       <div class="detail__empty">

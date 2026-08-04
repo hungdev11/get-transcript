@@ -47,8 +47,19 @@ body {
 /* Layout */
 .layout {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: var(--sidebar-width, 320px) 4px 1fr;
   height: calc(100vh - 48px);
+}
+
+.resize-handle {
+  background: var(--border);
+  cursor: col-resize;
+  transition: background 0.1s;
+}
+
+.resize-handle:hover,
+.resize-handle:active {
+  background: var(--primary);
 }
 
 /* Sidebar */
@@ -106,6 +117,59 @@ body {
   border-radius: 4px;
   cursor: pointer;
   font-size: 12px;
+}
+
+.total-progress {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfc;
+}
+
+.total-progress__label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.progress-bar--lg {
+  height: 6px;
+}
+
+.job-item__text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-item__delete {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.1s, background 0.1s, color 0.1s;
+}
+
+.job-item:hover .job-item__delete,
+.job-item--selected .job-item__delete {
+  visibility: visible;
+  opacity: 1;
+}
+
+.job-item__delete:hover {
+  background: var(--error);
+  color: white;
 }
 
 .job-list {
@@ -317,6 +381,7 @@ body {
 /* Mobile */
 @media (max-width: 768px) {
   .layout { grid-template-columns: 1fr; }
+  .resize-handle { display: none; }
   .sidebar { display: none; }
   .sidebar--open { display: flex; position: fixed; inset: 48px 0 0; z-index: 20; }
 }

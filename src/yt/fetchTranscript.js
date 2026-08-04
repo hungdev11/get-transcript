@@ -11,7 +11,8 @@ const WHISPER_COMPUTE_TYPE = process.env.WHISPER_COMPUTE_TYPE || 'int8';
 const WHISPER_SCRIPT = path.join(__dirname, '..', '..', 'tools', 'whisper_transcribe.py');
 const AUDIO_DIR = path.join(process.cwd(), '.whisper_audio');
 
-async function downloadAudio(videoId) {
+async function downloadAudio(videoId, onStep) {
+  if (onStep) onStep('Đang tải audio...');
   await fs.mkdir(AUDIO_DIR, { recursive: true });
   const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
   // Pick bestaudio; yt-dlp picks .m4a/.webm directly without ffmpeg postprocess.
@@ -32,7 +33,8 @@ async function downloadAudio(videoId) {
   throw new Error('No audio downloaded');
 }
 
-async function transcribe(audioPath, language, videoId) {
+async function transcribe(audioPath, language, videoId, onStep) {
+  if (onStep) onStep('Đang phiên âm...');
   const { stdout, stderr } = await execFileP(PYTHON_BIN, [
     WHISPER_SCRIPT,
     videoId,
@@ -41,9 +43,6 @@ async function transcribe(audioPath, language, videoId) {
     WHISPER_MODEL,
     WHISPER_COMPUTE_TYPE,
   ], { maxBuffer: 50 * 1024 * 1024 });
-  if (stderr) {
-    // whisper prints progress to stderr; only surface if exit was non-zero (handled by catch)
-  }
   const parsed = JSON.parse(stdout);
   if (!parsed.segments || parsed.segments.length === 0) {
     throw new Error('No captions available');
@@ -51,11 +50,11 @@ async function transcribe(audioPath, language, videoId) {
   return parsed;
 }
 
-async function fetchTranscript(videoId, languages = ['en']) {
+async function fetchTranscript(videoId, languages = ['en'], onStep) {
   const language = languages[0] || 'en';
-  const audioPath = await downloadAudio(videoId);
+  const audioPath = await downloadAudio(videoId, onStep);
   try {
-    const result = await transcribe(audioPath, language, videoId);
+    const result = await transcribe(audioPath, language, videoId, onStep);
     const segments = result.segments.map(s => ({
       start: s.start,
       duration: Math.max(0, s.end - s.start),

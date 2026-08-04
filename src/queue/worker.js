@@ -98,10 +98,13 @@ class Worker {
       await this.sleep(1000 + Math.random() * 1000);
 
       // 3. Fetching (có thể retry 1 lần nếu block)
-      await this._transition(job, { status: 'fetching', progress: 30 });
+      await this._transition(job, { status: 'fetching', progress: 30, step: 'Đang chuẩn bị...' });
       let result;
       try {
-        result = await this.fetchTranscript(job.videoId, job.languages);
+        result = await this.fetchTranscript(job.videoId, job.languages, (step) => {
+          // Sub-step updated live (audio download, transcribe, etc.)
+          this._transition(job, { step }).catch(() => {});
+        });
       } catch (err) {
         if (err.message && err.message.includes('429')) {
           // Nếu đã bị block trước đó (error chứa "đợi 30s") -> chuyển sang error
