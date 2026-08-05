@@ -1,4 +1,21 @@
-const { withTimestampRule } = require('../public/js/summarize-client');
+const {
+  withTimestampRule,
+  getKey,
+  setKey,
+  clearKey,
+  getConfig,
+  setConfig,
+} = require('../public/js/summarize-client');
+
+beforeEach(() => {
+  global.localStorage = {
+    _data: {},
+    getItem(k) { return this._data[k] ?? null; },
+    setItem(k, v) { this._data[k] = String(v); },
+    removeItem(k) { delete this._data[k]; },
+    clear() { this._data = {}; },
+  };
+});
 
 describe('withTimestampRule', () => {
   test('appends footer when prompt has no timestamp mention', () => {
@@ -23,5 +40,36 @@ describe('withTimestampRule', () => {
     const twice = withTimestampRule(once);
     const matches = twice.match(/## Timestamp rule/g) || [];
     expect(matches.length).toBe(1);
+  });
+});
+
+describe('config + key', () => {
+  test('getKey returns null when no key set', () => {
+    expect(getKey()).toBeNull();
+  });
+
+  test('setKey + getKey round-trip', () => {
+    setKey('AIza-abc');
+    expect(getKey()).toBe('AIza-abc');
+  });
+
+  test('clearKey removes the key', () => {
+    setKey('AIza-abc');
+    clearKey();
+    expect(getKey()).toBeNull();
+  });
+
+  test('getConfig returns defaults when nothing stored', () => {
+    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'great-books-summarizer' });
+  });
+
+  test('setConfig merges and persists', () => {
+    setConfig({ defaultPrompt: 'key-points' });
+    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'key-points' });
+  });
+
+  test('setConfig ignores unknown keys', () => {
+    setConfig({ model: 'gemini-2.0-flash', apiKey: 'leak', evil: true });
+    expect(getConfig()).toEqual({ model: 'gemini-2.0-flash', defaultPrompt: 'great-books-summarizer' });
   });
 });
