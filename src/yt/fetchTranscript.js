@@ -130,7 +130,7 @@ async function downloadAudio(videoId, onStep) {
   throw new Error('No audio downloaded');
 }
 
-async function transcribe(audioPath, language, videoId, onStep, clip) {
+async function transcribeChunk(audioPath, language, videoId, onStep, clip) {
   // clip is optional { startSec, endSec }. When set, only that window is transcribed.
   if (onStep) onStep(clip ? `Đang phiên âm ${formatMmSs(clip.startSec)}-${formatMmSs(clip.endSec)}...` : 'Đang phiên âm (whisper)...');
   const args = [
@@ -144,12 +144,20 @@ async function transcribe(audioPath, language, videoId, onStep, clip) {
   if (clip) {
     args.push('--start-sec', String(clip.startSec), '--end-sec', String(clip.endSec));
   }
+  const startedAt = Date.now();
   const { stdout } = await execFileP(PYTHON_BIN, args, { maxBuffer: 50 * 1024 * 1024 });
+  const durationMs = Date.now() - startedAt;
   const parsed = JSON.parse(stdout);
   if (!parsed.segments || parsed.segments.length === 0) {
     throw new Error('No captions available (whisper produced no segments)');
   }
-  return { segments: parsed.segments, text: parsed.text };
+  return { segments: parsed.segments, text: parsed.text, durationMs };
+}
+
+// Backward-compat alias for the single-transcribe public path (used in tests).
+async function transcribe(audioPath, language, videoId, onStep) {
+  const r = await transcribeChunk(audioPath, language, videoId, onStep, null);
+  return { segments: r.segments, text: r.text };
 }
 
 // Probe audio duration via ffprobe. Returns seconds (float) or null if
@@ -179,7 +187,7 @@ function formatMmSs(sec) {
   return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${m}:${pad(ss)}`;
 }
 
-async function fetchTranscript(videoId, languages = ['en'], onStep) {
+async function fetchTranscript(videoId, languages = ['en'], onStep, opts = {}) {
   const language = languages[0] || 'en';
 
   // Step 1: try yt-dlp captions (fast, no audio download)
@@ -189,15 +197,12 @@ async function fetchTranscript(videoId, languages = ['en'], onStep) {
       return captionResult;
     }
   } catch (err) {
-    // yt-dlp can fail (e.g. 429). Fall through to whisper.
     console.warn(`fetchTranscript: caption path failed for ${videoId}:`, err.message);
   }
 
   // Step 2: fall back to audio + whisper
   const audioPath = await downloadAudio(videoId, onStep);
   try {
-    // Probe duration to decide single vs chunked. Falls back to single
-    // transcribe if ffprobe is missing or returns garbage.
     if (onStep) onStep('Đang probe độ dài...');
     const durationSec = await ffprobeDuration(audioPath);
 
@@ -209,8 +214,11 @@ async function fetchTranscript(videoId, languages = ['en'], onStep) {
         const [startSec, endSec] = chunks[i];
         const pct = Math.floor(((i + 1) / chunks.length) * 100);
         if (onStep) onStep(`Đang phiên âm ${formatMmSs(startSec)}-${formatMmSs(endSec)} · chunk ${i + 1}/${chunks.length} · ${pct}%`);
-        const chunkResult = await transcribe(audioPath, language, videoId, null, { startSec, endSec });
+        const chunkResult = await transcribeChunk(audioPath, language, videoId, null, { startSec, endSec });
         allSegments.push(...chunkResult.segments);
+        if (typeof opts.onChunkDone === 'function') {
+          opts.onChunkDone(i, chunkResult, chunks.length);
+        }
       }
       if (allSegments.length === 0) {
         throw new Error('No captions available (whisper produced no segments)');
@@ -224,8 +232,10 @@ async function fetchTranscript(videoId, languages = ['en'], onStep) {
       return { segments, text };
     }
 
-    // Short video (or probe failed) — single transcribe, behavior unchanged.
-    const result = await transcribe(audioPath, language, videoId, onStep);
+    const result = await transcribeChunk(audioPath, language, videoId, onStep, null);
+    if (typeof opts.onChunkDone === 'function') {
+      opts.onChunkDone(0, result, 1);
+    }
     const segments = result.segments.map(s => ({
       start: s.start,
       duration: Math.max(0, (s.end || s.start) - s.start),
@@ -238,4 +248,4 @@ async function fetchTranscript(videoId, languages = ['en'], onStep) {
   }
 }
 
-module.exports = { fetchTranscript, parseVtt, formatMmSs, ffprobeDuration, CHUNK_THRESHOLD_SEC };
+module.exports = { fetchTranscript, parseVtt, formatMmSs, ffprobeDuration, CHUNK_THRESHOLD_SEC, transcribeChunk };

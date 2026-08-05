@@ -215,4 +215,32 @@ describe('fetchTranscript chunked path', () => {
     const whisperCalls = execCalls.filter((c) => c.bin === 'python3');
     expect(whisperCalls).toHaveLength(18);
   });
+
+  test('transcribeChunk returns durationMs', async () => {
+    require('child_process').execFile.ffprobeDuration = 20 * 60;
+    const result = await fetchTranscript('abc', ['vi'], () => {}, {
+      onChunkDone: (i, chunkResult, total) => {
+        chunkResult.durationMs; // accessed (no assert on value — test mocks resolve fast)
+        expect(typeof chunkResult.durationMs).toBe('number');
+      },
+    });
+    expect(result).toBeDefined();
+  });
+
+  test('onChunkDone fires once per chunk for 90-min video', async () => {
+    require('child_process').execFile.ffprobeDuration = 90 * 60;
+    const calls = [];
+    await fetchTranscript('abc', ['vi'], () => {}, {
+      onChunkDone: (i, _r, total) => calls.push({ i, total }),
+    });
+    expect(calls).toHaveLength(5);
+    expect(calls.map((c) => c.i)).toEqual([0, 1, 2, 3, 4]);
+    expect(calls.every((c) => c.total === 5)).toBe(true);
+  });
+
+  test('onChunkDone is optional (omitted → no error)', async () => {
+    require('child_process').execFile.ffprobeDuration = 20 * 60;
+    const result = await fetchTranscript('abc', ['vi'], () => {});
+    expect(result.segments).toBeDefined();
+  });
 });
