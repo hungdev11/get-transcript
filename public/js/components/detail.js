@@ -2,9 +2,10 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { mountTranscript } from './transcript.js';
 import { mountPreviewModal } from './previewModal.js';
+import * as sc from '../summarize-client.mjs';
 import { mountSettingsModal } from './settingsModal.js';
+import { mountQaThread } from './qaThread.js';
 import { renderMarkdown } from './markdown.js';
-import { summarize as callSummarize, getConfig as readSummarizeCfg } from '../summarize-client.mjs';
 
 const TABS = [
   { id: 'original', label: 'Bản gốc' },
@@ -159,32 +160,38 @@ export function mountDetail() {
     }
 
     async function renderSummary() {
-      const actions = document.createElement('div');
-      actions.className = 'detail__actions';
-
-      // Over-summarize heuristic: a transcript that's too short doesn't need
-      // an AI summary. Mirror the server-side check so we can warn up front
-      // and disable the button. The server still validates, so this is a UX hint.
       const transcript = fullJob.transcriptText || '';
       const charCount = transcript.length;
       const wordCount = transcript.split(/\s+/).filter(Boolean).length;
       const tooShort = charCount < 500;
 
-      // Tóm tắt button — drives off store.summarizingJobId so the label
-      // remains "Đang tóm tắt..." even after the user switches tabs (the
-      // DOM is re-rendered each render(), so the original `btn` reference
-      // is gone, but the store value is not).
-      const isSummarizing = state.summarizingJobId === fullJob.id;
+      // Load prompt list once (cached by browser after first fetch)
+      const prompts = await api.listPrompts();
+      const cfg = sc.getConfig();
+      const activePromptName = fullJob.summaryPrompt || cfg.defaultPrompt;
+
+      const actions = document.createElement('div');
+      actions.className = 'detail__actions';
+
+      const promptSelect = document.createElement('select');
+      promptSelect.className = 'detail__prompt-select';
+      for (const p of prompts) {
+        const opt = document.createElement('option');
+        opt.value = p.name;
+        opt.textContent = `${p.name} — ${p.description.slice(0, 60)}`;
+        if (p.name === activePromptName) opt.selected = true;
+        promptSelect.appendChild(opt);
+      }
+      if (fullJob.summary) promptSelect.disabled = true; // locked per spec
+      actions.appendChild(promptSelect);
+
       const sumBtn = document.createElement('button');
       sumBtn.className = 'btn btn--primary';
-      sumBtn.textContent = isSummarizing
-        ? 'Đang tóm tắt...'
-        : (fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt');
-      sumBtn.disabled = isSummarizing || (tooShort && !fullJob.summary);
-      sumBtn.addEventListener('click', () => doSummarize(sumBtn));
+      sumBtn.textContent = fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt';
+      if (tooShort && !fullJob.summary) sumBtn.disabled = true;
+      sumBtn.addEventListener('click', () => doSummarize(sumBtn, promptSelect));
       actions.appendChild(sumBtn);
 
-      // Preview markdown
       if (fullJob.summary) {
         const previewBtn = document.createElement('button');
         previewBtn.className = 'btn';
@@ -192,7 +199,6 @@ export function mountDetail() {
         previewBtn.addEventListener('click', () => previewCtl.open(fullJob.summary));
         actions.appendChild(previewBtn);
 
-        // Download .md
         const dlBtn = document.createElement('a');
         dlBtn.className = 'btn';
         dlBtn.textContent = '⬇ .md';
@@ -200,16 +206,22 @@ export function mountDetail() {
         dlBtn.download = '';
         actions.appendChild(dlBtn);
       }
-
       root.appendChild(actions);
 
-      // Video embed (YouTube iframe) — full width of tab, above summary
+      // Over-summarize guard
+      if (tooShort && !fullJob.summary) {
+        const warn = document.createElement('div');
+        warn.className = 'detail__warn';
+        warn.textContent = `⚠ Transcript quá ngắn (${charCount} ký tự, ~${wordCount} từ) — không cần tóm tắt.`;
+        root.appendChild(warn);
+      }
+
+      // Video embed (existing)
       const playerId = `yt-player-${fullJob.id}`;
       const videoId = fullJob.videoId;
       if (videoId) {
         const playerWrap = document.createElement('div');
         playerWrap.className = 'detail__player';
-        // Use youtube-nocookie + enablejsapi=1 so we can seek from outside via postMessage
         playerWrap.innerHTML = `<iframe id="${playerId}" class="detail__player-iframe"
           src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?enablejsapi=1&rel=0"
           title="YouTube video player"
@@ -219,39 +231,28 @@ export function mountDetail() {
         root.appendChild(playerWrap);
       }
 
-      // Status line
-      const status = document.createElement('div');
-      status.className = 'detail__meta';
-      // Detect summaries created before the t: timestamp feature existed
+      // Stale-timestamp warning (existing)
       const hasTimestamps = fullJob.summary && /\]\(t:\d+\)/.test(fullJob.summary);
       if (fullJob.summary && !hasTimestamps) {
         const warn = document.createElement('div');
         warn.className = 'detail__warn';
-        warn.textContent = '⚠ Bản tóm tắt này chưa có timestamp. Bấm "↻ Tóm tắt lại" để tạo lại với prompt mới.';
+        warn.textContent = '⚠ Bản tóm tắt này chưa có timestamp. Bấm "↻ Tóm tắt lại" để tạo lại.';
         root.appendChild(warn);
       }
-      // Over-summarize warning: very short transcripts don't justify an AI summary.
-      if (tooShort && !fullJob.summary) {
-        const warn = document.createElement('div');
-        warn.className = 'detail__warn';
-        warn.textContent = `⚠ Transcript quá ngắn (${charCount} ký tự, ~${wordCount} từ) — không cần tóm tắt.`;
-        root.appendChild(warn);
-      }
+
+      // Status + body
       if (fullJob.summary) {
+        const status = document.createElement('div');
+        status.className = 'detail__meta';
         const when = new Date(fullJob.summarizedAt || Date.now()).toLocaleString('vi-VN');
         status.textContent = `Model: ${fullJob.summaryModel} · Prompt: ${fullJob.summaryPrompt} · ${when}`;
-      } else {
-        status.textContent = 'Chưa có bản tóm tắt. Bấm "✨ Tóm tắt" để tạo.';
-      }
-      root.appendChild(status);
+        root.appendChild(status);
 
-      // Body: render markdown
-      if (fullJob.summary) {
         const wrap = document.createElement('div');
         wrap.className = 'detail__markdown';
         wrap.innerHTML = renderMarkdown(fullJob.summary);
 
-        // Wire timestamp links to seek the YouTube player
+        // Wire timestamp click-seek (existing)
         wrap.querySelectorAll('a.ts-link').forEach((a) => {
           a.addEventListener('click', (e) => {
             e.preventDefault();
@@ -259,68 +260,106 @@ export function mountDetail() {
             if (!Number.isFinite(sec) || sec < 0) return;
             const iframe = document.getElementById(playerId);
             if (!iframe || !iframe.contentWindow) return;
-            // YouTube IFrame Player API: postMessage with seekTo command
             iframe.contentWindow.postMessage(
-              JSON.stringify({
-                event: 'command',
-                func: 'seekTo',
-                args: [sec, true],
-              }),
-              '*'
-            );
-            // Also start playback if paused
+              JSON.stringify({ event: 'command', func: 'seekTo', args: [sec, true] }), '*');
             iframe.contentWindow.postMessage(
-              JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
-              '*'
-            );
-            // Scroll player into view if not visible
+              JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
             iframe.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
         });
-
         root.appendChild(wrap);
+      } else {
+        const status = document.createElement('div');
+        status.className = 'detail__meta';
+        status.textContent = 'Chưa có bản tóm tắt. Bấm "✨ Tóm tắt" để tạo.';
+        root.appendChild(status);
       }
 
-      async function doSummarize(btn) {
-        // Verify API key first (kept in localStorage by Settings modal)
-        if (!localStorage.getItem('geminiKey')) {
+      // Q&A thread (mounts under summary)
+      if (fullJob.summary) {
+        const qaMount = document.createElement('div');
+        qaMount.className = 'detail__qa';
+        root.appendChild(qaMount);
+        mountQaThread(qaMount, {
+          job: fullJob,
+          onQuestionsUpdated: (qs) => {
+            // Persist to server in background
+            api.patchJob(fullJob.id, { suggestedQuestions: qs }).catch(() => {});
+          },
+        });
+      }
+
+      async function doSummarize(btn, selectEl) {
+        if (!sc.getKey()) {
           if (confirm('Chưa có Gemini API key. Mở Settings để thêm ngay?')) {
-            settingsCtl.open().catch(err => alert(err.message));
+            settingsCtl.open().catch(() => {});
           }
           return;
         }
-        // Over-summarize guard — mirror server-side check (kept here as UX hint).
-        if (tooShort) {
-          alert(`Transcript quá ngắn (${charCount} ký tự, ~${wordCount} từ) — không cần tóm tắt.`);
-          return;
-        }
-        // Mark in-flight in the store so the banner persists across tab switches.
-        // UI re-renders based on `state.summarizingJobId`, not local DOM state.
-        store.setSummarizing(fullJob.id);
+        const chosenPromptName = selectEl.value;
+        // Persist choice for next session
+        sc.setConfig({ defaultPrompt: chosenPromptName });
+
+        btn.disabled = true;
+        const orig = btn.textContent;
+        btn.textContent = 'Đang tóm tắt...';
+        // tab visibility handler (existing) preserved
+        let tabHidden = false;
+        const onVis = () => {
+          if (document.visibilityState === 'hidden') {
+            tabHidden = true;
+            btn.textContent = 'Đang tóm tắt (tab ẩn)...';
+          } else if (tabHidden) {
+            btn.textContent = 'Đang tóm tắt...';
+            store.setState({});
+          }
+        };
+        document.addEventListener('visibilitychange', onVis);
         try {
-          // Client-side summarize: fetch the chosen prompt template, then call Gemini.
-          const cfg = readSummarizeCfg();
-          const prompts = await api.listPrompts();
-          const chosen = prompts.find(p => p.name === cfg.defaultPrompt) || prompts[0];
-          if (!chosen) {
-            throw new Error('Không tìm thấy prompt template nào trong /api/prompts');
-          }
-          const { summary, model, promptName } = await callSummarize({
-            promptContent: chosen.content,
-            transcript: fullJob.transcriptText || '',
+          const promptsList = await api.listPrompts();
+          const promptEntry = promptsList.find(p => p.name === chosenPromptName);
+          if (!promptEntry) throw new Error(`Không tìm thấy prompt: ${chosenPromptName}`);
+
+          const { summary, model } = await sc.summarize({
+            promptContent: promptEntry.content,
+            transcript: transcript,
           });
-          // Mutate the job object held in the store; UI re-renders via setState.
-          fullJob.summary = summary;
-          fullJob.summaryModel = model;
-          fullJob.summaryPrompt = promptName;
-          fullJob.summarizedAt = Date.now();
-          fullJob.summaryError = null;
+
+          // Persist to server
+          const updated = await api.patchJob(fullJob.id, {
+            summary,
+            summaryModel: model,
+            summaryPrompt: chosenPromptName,
+            summarizedAt: Date.now(),
+          });
+          Object.assign(fullJob, updated);
           ui.get(fullJob.id).activeTab = 'summary';
-          store.upsertJob(fullJob);
+          store.setState({});
+
+          // Generate suggested questions in the background
+          try {
+            const qs = await sc.generateSuggestedQuestions(transcript);
+            const u2 = await api.patchJob(fullJob.id, { suggestedQuestions: qs });
+            Object.assign(fullJob, u2);
+            store.setState({});
+          } catch (err) {
+            console.warn('Suggested-questions generation failed:', err.message);
+          }
         } catch (err) {
-          alert('Lỗi tóm tắt: ' + err.message);
+          const code = err.code || (err.body && err.body.code);
+          if (code === 'NO_API_KEY') {
+            if (confirm('Chưa có Gemini API key. Mở Settings để thêm ngay?')) {
+              settingsCtl.open().catch(() => {});
+            }
+          } else if (err.status === 429 || err.status === 403) {
+            alert('Gemini đang chặn IP này. Đổi mạng hoặc dùng VPN.');
+          } else {
+            alert('Lỗi tóm tắt: ' + err.message);
+          }
+          btn.disabled = false;
+          btn.textContent = orig;
         } finally {
-          store.setSummarizing(null);
+          document.removeEventListener('visibilitychange', onVis);
         }
       }
     }
