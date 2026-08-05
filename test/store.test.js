@@ -89,4 +89,66 @@ describe('JobStore', () => {
     expect(resumed).toBe(2);
     expect(store.get(j1.id).status).toBe('queued');
   });
+
+  test('init revert done job về error nếu transcriptPath không tồn tại', async () => {
+    const job = await store.add({ url: 'https://youtu.be/abc' });
+    await store.update(job.id, {
+      status: 'done',
+      transcriptPath: path.join(tmpDir, 'missing.txt'),
+      transcriptText: 'old text',
+      transcriptSegments: [{ start: 0, duration: 1, text: 'hi' }],
+    });
+    expect(store.get(job.id).status).toBe('done');
+
+    const store2 = new JobStore(store.filePath);
+    await store2.init();
+    const reloaded = store2.get(job.id);
+    expect(reloaded.status).toBe('error');
+    expect(reloaded.error).toContain('File transcript đã bị mất');
+    expect(reloaded.transcriptPath).toBeNull();
+    expect(reloaded.transcriptText).toBeNull();
+    expect(reloaded.transcriptSegments).toBeNull();
+    expect(reloaded.progress).toBe(0);
+  });
+
+  test('init giữ nguyên done job nếu transcriptPath còn tồn tại', async () => {
+    const realPath = path.join(tmpDir, 'real.txt');
+    await fs.promises.writeFile(realPath, 'real content', 'utf8');
+    const job = await store.add({ url: 'https://youtu.be/abc' });
+    await store.update(job.id, {
+      status: 'done',
+      transcriptPath: realPath,
+    });
+
+    const store2 = new JobStore(store.filePath);
+    await store2.init();
+    expect(store2.get(job.id).status).toBe('done');
+    expect(store2.get(job.id).transcriptPath).toBe(realPath);
+  });
+
+  test('concurrent _save calls serialize without ENOENT (race regression)', async () => {
+    // Regression: previously _save() was unsynchronized. Two concurrent
+    // updates (e.g. progress tick + onChunkDone during chunked Whisper)
+    // would race writeFile→rename and the second rename would fail with
+    // ENOENT because the first rename already moved the tmp file away.
+    const job = await store.add({ url: 'https://youtu.be/abc' });
+    const file = path.join(tmpDir, 'jobs.json');
+
+    // Fire many concurrent updates. Without serialization, this reliably
+    // reproduces ENOENT on rename within 2-3 iterations.
+    const updates = [];
+    for (let i = 0; i < 20; i++) {
+      updates.push(store.update(job.id, { progress: i, etaSeconds: i }));
+    }
+    await expect(Promise.all(updates)).resolves.toBeDefined();
+
+    // File must be valid JSON and contain the job with the last write.
+    const content = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const persisted = content.find(j => j.id === job.id);
+    expect(persisted).toBeDefined();
+    expect(persisted.progress).toBe(19);
+    expect(persisted.etaSeconds).toBe(19);
+    // No .tmp leftover — rename succeeded cleanly on every call.
+    expect(fs.existsSync(file + '.tmp')).toBe(false);
+  });
 });

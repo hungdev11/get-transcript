@@ -6,6 +6,11 @@ class JobStore {
   constructor(filePath) {
     this.filePath = filePath;
     this.jobs = new Map();
+    // Serialize all _save() calls. Without this, two concurrent updates
+    // (e.g. progress tick + onChunkDone during chunked Whisper) can race
+    // writeFile→rename and the second rename fails with ENOENT because
+    // the first rename already moved the tmp file away.
+    this._saveChain = Promise.resolve();
   }
 
   async init() {
@@ -17,8 +22,23 @@ class JobStore {
         if (['expanding', 'fetching', 'waiting'].includes(job.status)) {
           job.status = 'queued';
         }
+        // Skipped status on startup is fine (private videos etc.)
+        // Job done nhưng file transcript thiếu (cleanup, restart, ...): revert về error
+        if (job.status === 'done' && job.transcriptPath) {
+          try {
+            await fs.access(job.transcriptPath);
+          } catch {
+            job.status = 'error';
+            job.error = 'File transcript đã bị mất (đã xảy ra cleanup hoặc restart). Bấm Retry để tải lại.';
+            job.transcriptPath = null;
+            job.transcriptText = null;
+            job.transcriptSegments = null;
+            job.progress = 0;
+          }
+        }
         this.jobs.set(job.id, job);
       }
+      await this._save();
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
       // file chưa tồn tại -> khởi tạo rỗng
@@ -26,6 +46,14 @@ class JobStore {
   }
 
   async _save() {
+    // Chain onto the previous _save to serialize concurrent writes.
+    // Captures only the error so one failure doesn't poison the chain.
+    const next = this._saveChain.then(() => this._saveNow(), () => this._saveNow());
+    this._saveChain = next.catch(() => {});
+    return next;
+  }
+
+  async _saveNow() {
     // transcriptText cache trong RAM, không persist xuống đĩa (xem spec line 131)
     const arr = Array.from(this.jobs.values()).map(({ transcriptText, ...rest }) => rest);
     const tmp = this.filePath + '.tmp';
@@ -51,6 +79,15 @@ class JobStore {
       videoId: null,
       languages: ['en'],
       step: null,
+      selected: true,
+      playlistJobId: null,
+      // summary / qaHistory / suggestedQuestions are now client-owned
+      // (IndexedDB). Server keeps no in-memory shape for them. See
+      // routes.js PATCH handler for the matching stub.
+      summary: null,
+      summaryModel: null,
+      summaryPrompt: null,
+      summarizedAt: null,
       createdAt: now,
       updatedAt: now,
       ...partial,
@@ -58,6 +95,12 @@ class JobStore {
     this.jobs.set(job.id, job);
     await this._save();
     return job;
+  }
+
+  /** Returns the set of fields that are no longer persisted by this server.
+   *  Used by the PATCH handler to silently drop them. */
+  static get CLIENT_OWNED_FIELDS() {
+    return new Set(['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'qaHistory', 'suggestedQuestions']);
   }
 
   async update(id, patch) {
