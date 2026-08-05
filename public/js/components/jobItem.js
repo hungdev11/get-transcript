@@ -1,4 +1,5 @@
 import { createProgressBar } from './progressBar.js';
+import { formatEta } from '../util/formatEta.mjs';
 
 const STATUS_ICON = {
   done: { char: '✓', cls: 'job-item__status-done' },
@@ -105,7 +106,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     meta.className = 'job-item__progress';
     const step = job.step || STATUS_LABEL[job.status] || job.status;
     meta.textContent = `${step} · ${job.progress || 0}%` +
-      (job.etaSeconds ? ` · ~${formatEta(job.etaSeconds)} còn` : '');
+      (job.etaSeconds !== undefined ? ` · ${formatEta(job.etaSeconds)}` : '');
     li.appendChild(meta);
     li.appendChild(createProgressBar(job.progress || 0));
   } else if (isTerminal) {
@@ -122,11 +123,6 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
 
   li.addEventListener('click', () => onClick(job.id));
   return li;
-}
-
-function formatEta(seconds) {
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
 }
 
 function truncate(str, n) {
