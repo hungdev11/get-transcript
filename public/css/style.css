@@ -875,6 +875,16 @@ body {
 }
 .settings-help a { color: var(--primary); }
 
+.settings-faq-link {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  background: var(--bg-soft, #f4f5f7);
+  border-radius: 4px;
+}
+.settings-faq-link a { color: var(--primary); font-weight: 500; }
+
 .settings-source-wrap {
   display: flex;
   flex-direction: column;
@@ -1115,4 +1125,85 @@ body {
   box-sizing: border-box;
 }
 .qa__input:focus { outline: none; border-color: var(--primary, #3b82f6); }
+
+/* First-time onboarding checklist banner. Shown after welcome page
+   until all 4 steps are complete or user dismisses. Persona 10 P2. */
+.onboarding-checklist {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: linear-gradient(90deg, #eaf3ff, #f4f5f7);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.onboarding-checklist.hidden { display: none; }
+.onboarding-checklist__title {
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 4px;
+}
+.onboarding-checklist__steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  flex: 1;
+}
+.onboarding-checklist__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.onboarding-checklist__step--done {
+  color: var(--text);
+  text-decoration: line-through;
+}
+.onboarding-checklist__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.onboarding-checklist__step--done .onboarding-checklist__check {
+  background: #4ade80;
+  border-color: #4ade80;
+  color: #fff;
+}
+.onboarding-checklist__close {
+  background: transparent;
+  border: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.onboarding-checklist__close:hover {
+  background: rgba(0,0,0,0.05);
+  color: var(--text);
+}
+@media (max-width: 600px) {
+  .onboarding-checklist {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .onboarding-checklist__steps {
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+  }
+}
 .qa__form .btn--primary { align-self: flex-end; }

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FAQ — YouTube Transcript</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      background: #f4f5f7;
+      color: #1a1a1a;
+      line-height: 1.6;
+      padding: 24px 16px 48px;
+    }
+    .faq {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .faq__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .faq__title {
+      font-size: 24px;
+      margin: 0;
+      font-weight: 700;
+    }
+    .faq__back {
+      display: inline-block;
+      padding: 8px 14px;
+      background: #fff;
+      border: 1px solid #c4c8d0;
+      border-radius: 6px;
+      color: #4a90e2;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .faq__back:hover {
+      background: #eaf3ff;
+      border-color: #4a90e2;
+    }
+    .faq__item {
+      background: #fff;
+      border: 1px solid #e0e2e6;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .faq__q {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      color: #1a1a1a;
+    }
+    .faq__a {
+      margin: 0;
+      color: #555;
+      font-size: 14px;
+    }
+    .faq__a code {
+      background: #f4f5f7;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+    .faq__a a {
+      color: #4a90e2;
+      text-decoration: none;
+    }
+    .faq__a a:hover { text-decoration: underline; }
+
+    @media (max-width: 480px) {
+      body { padding: 16px 12px 32px; }
+      .faq__title { font-size: 20px; }
+      .faq__header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="faq">
+    <div class="faq__header">
+      <h1 class="faq__title">Câu hỏi thường gặp</h1>
+      <a class="faq__back" href="/">← Về app</a>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">API key có miễn phí không?</h2>
+      <p class="faq__a">
+        Có. Google cung cấp free tier cho Gemini API — khoảng
+        <strong>15 requests/phút</strong> và <strong>1 triệu tokens/phút</strong>.
+        Đủ cho vài chục video/ngày. Nếu cần nhiều hơn, Google cũng có paid tier
+        với quota cao hơn.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Key của tôi có an toàn không?</h2>
+      <p class="faq__a">
+        Key chỉ được lưu trong trình duyệt của bạn (<code>localStorage</code>),
+        không bao giờ gửi lên server của app này. Khi bạn gọi Gemini, request
+        đi thẳng từ trình duyệt tới <code>generativelanguage.googleapis.com</code>
+        — server chỉ xử lý transcript + queue, không thấy key.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Tại sao tôi phải tự lấy API key?</h2>
+      <p class="faq__a">
+        Vì app gọi Gemini từ <strong>trình duyệt của bạn</strong>, dùng
+        <strong>IP của bạn</strong>. Mục đích: tránh server bị Google block —
+        nếu 1 user bị IP-block, các user khác vẫn dùng bình thường (vì IP
+        khác nhau). Đổi lại, bạn phải tự cung cấp key thay vì dùng chung key
+        của server.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Có tốn tiền không?</h2>
+      <p class="faq__a">
+        Free tier đủ dùng cho hầu hết mọi người. Nếu bạn summarize hàng trăm
+        video/ngày hoặc dùng model lớn (Pro thay vì Flash), có thể vượt free
+        quota. Google sẽ tự động chuyển sang trả phí nếu bạn đã enable billing
+        — an toàn nhất là không bật billing cho tới khi thật sự cần.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Gemini trả lời sai / hallucinate thì sao?</h2>
+      <p class="faq__a">
+        Gemini đôi khi tạo thông tin không có trong transcript ("hallucination").
+        Cách giảm thiểu:
+      </p>
+      <ul class="faq__a">
+        <li>Luôn click <code>[mm:ss]</code> để verify quote trong video gốc.</li>
+        <li>Đọc lại transcript khi cần trích dẫn chính xác.</li>
+        <li>App đã yêu cầu Gemini kèm timestamp cho mỗi claim — nếu thiếu, đó là dấu hiệu hallucination.</li>
+      </ul>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Tại sao video không lấy được transcript?</h2>
+      <p class="faq__a">
+        Một số nguyên nhân thường gặp:
+      </p>
+      <ul class="faq__a">
+        <li>Video không có phụ đề (manual hoặc auto-generated).</li>
+        <li>YouTube đang chặn IP — banner "Resume" sẽ hiện, đợi vài phút rồi bấm lại.</li>
+        <li>Video riêng tư / age-restricted / live stream.</li>
+      </ul>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">App có lưu transcript của tôi không?</h2>
+      <p class="faq__a">
+        Có — transcript lưu trong thư mục <code>transcripts/</code> trên server
+        (chỉ server của bạn, khi bạn tự host). Jobs và summary lưu trong
+        <code>data/</code>. Xoá job trong app sẽ xoá cả transcript file.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Prompt tùy chỉnh (custom prompt) là gì?</h2>
+      <p class="faq__a">
+        Ngoài các prompt có sẵn (<code>books</code>, <code>tldr</code>,
+        <code>key-points</code>, <code>outline</code>, <code>deep-dive</code>),
+        bạn có thể viết prompt riêng trong Settings → "Prompt tự tạo". Khi ô
+        này có nội dung, prompt của bạn sẽ được gửi thẳng cho Gemini thay cho
+        prompt mặc định.
+      </p>
+    </div>
+
+    <div class="faq__item">
+      <h2 class="faq__q">Làm sao để xóa toàn bộ dữ liệu?</h2>
+      <p class="faq__a">
+        Trong sidebar, bấm nút 🗑 "Clear all" để xóa tất cả job + transcript.
+        Riêng API key lưu trong localStorage — xóa qua DevTools
+        (Application → Local Storage) hoặc dùng Settings → để trống ô key
+        rồi Save.
+      </p>
+    </div>
+  </main>
+</body>
+</html>

@@ -2,6 +2,7 @@ import { store } from './store.js';
 import { api } from './api.js';
 import { mountSidebar } from './components/sidebar.js';
 import { mountDetail } from './components/detail.js';
+import { mountOnboardingChecklist } from './components/onboardingChecklist.js';
 
 async function main() {
   // 1. Load initial data
@@ -17,7 +18,10 @@ async function main() {
     switch (event) {
       case 'snapshot':
         for (const job of data.jobs) store.upsertJob(job);
-        store.setState({ stats: data.stats, blocked: (data.stats.blocked || 0) > 0 });
+        store.setState({
+          stats: data.stats,
+          blocked: (data.stats.blocked || 0) > 0,
+        });
         break;
       case 'job.created':
         store.upsertJob(data);
@@ -37,6 +41,9 @@ async function main() {
   // 3. Mount components
   mountSidebar();
   mountDetail();
+  // Checklist banner — auto-hides when all 4 steps done or dismissed by user.
+  // Mounted last so the initial store state (jobs loaded) is already there.
+  mountOnboardingChecklist();
 }
 
 main();

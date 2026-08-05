@@ -113,6 +113,11 @@ export function mountSettingsModal() {
       help.innerHTML = `Lấu API key miễn phí tại: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>`;
       content.appendChild(help);
 
+      const faqLink = document.createElement('p');
+      faqLink.className = 'settings-faq-link';
+      faqLink.innerHTML = `❓ Có thắc mắc? <a href="/faq.html" target="_blank" rel="noopener noreferrer">Xem câu hỏi thường gặp</a> (mở tab mới)`;
+      content.appendChild(faqLink);
+
       const form = document.createElement('form');
       form.className = 'settings-form';
       content.appendChild(form);
