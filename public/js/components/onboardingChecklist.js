@@ -7,7 +7,7 @@
 //   1. Lấy API key         — checked when getKey() returns non-empty
 //   2. Paste link video     — checked when at least 1 job exists
 //   3. Tạo bản tóm tắt      — checked when at least 1 job has a summary
-//   4. Hỏi Gemini           — checked when at least 1 job has qaHistory
+//   4. Hỏi AI               — checked when at least 1 job has qaHistory
 //
 // Storage: localStorage['onboardingChecklistDismissed'] = 'true'
 //
@@ -41,10 +41,10 @@ export function mountOnboardingChecklist() {
   const closeBtn = banner.querySelector('#checklist-close');
 
   const STEP_DEFS = [
-    { id: 'key',     label: 'Lấy Gemini API key (miễn phí)' },
+    { id: 'key',     label: 'Lấy API key cho AI tóm tắt' },
     { id: 'job',     label: 'Paste link video YouTube đầu tiên' },
     { id: 'summary', label: 'Tạo bản tóm tắt đầu tiên' },
-    { id: 'qa',      label: 'Hỏi Gemini câu đầu tiên' },
+    { id: 'qa',      label: 'Hỏi AI câu đầu tiên' },
   ];
 
   function computeSteps() {

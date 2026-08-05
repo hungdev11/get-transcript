@@ -35,7 +35,7 @@ function renderEmptyState(root) {
   const features = document.createElement('ul');
   features.className = 'detail__empty-features';
   for (const text of [
-    'Tóm tắt tự động bằng Gemini AI',
+    'Tóm tắt tự động bằng AI',
     'Click [mm:ss] để nhảy đến đoạn đó trong video',
     'Hỏi đáp về nội dung video',
   ]) {
@@ -358,10 +358,12 @@ export function mountDetail() {
         if (!sc.getKey()) {
           // No API key — show 2-step guidance instead of a bare confirm.
           // Persona 10: users don't know what an "API key" is.
+          const cfg = sc.getConfig();
+          const preset = sc.PROVIDERS[cfg.provider] || sc.PROVIDERS.gemini;
           const goGetKey = confirm(
-            'Bạn chưa có Gemini API key (cần cho AI tóm tắt).\n\n' +
+            'Bạn chưa có API key cho AI tóm tắt.\n\n' +
             'Bước 1: Lấy key miễn phí tại:\n' +
-            'https://aistudio.google.com/apikey\n\n' +
+            preset.keyURL + '\n\n' +
             'Bước 2: Mở Settings để dán key.\n\n' +
             'Mở Settings ngay?'
           );
@@ -428,11 +430,11 @@ export function mountDetail() {
         } catch (err) {
           const code = err.code || (err.body && err.body.code);
           if (code === 'NO_API_KEY') {
-            if (confirm('Chưa có Gemini API key. Mở Settings để thêm ngay?')) {
+            if (confirm('Chưa có API key cho AI tóm tắt. Mở Settings để thêm ngay?')) {
               settingsCtl.open().catch(() => {});
             }
           } else if (err.status === 429 || err.status === 403) {
-            alert('Gemini đang chặn IP này. Đời mạng hoặc dùng VPN.');
+            alert('Provider đang chặn IP này. Đổi mạng hoặc dùng VPN.');
           } else {
             alert('Lỗi tóm tắt: ' + err.message);
           }
