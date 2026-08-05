@@ -301,6 +301,7 @@ describe('API integration', () => {
     const history = [
       { role: 'user', text: 'Q1?', ts: 12345 },
       { role: 'model', text: 'A1.', leaked: 'server-side' },
+      { role: 'assistant', text: 'A2.' },
       { role: 'hacker', text: 'should be dropped' },
       { role: 'user', text: 42 },
     ];
@@ -309,6 +310,7 @@ describe('API integration', () => {
     expect(res.body.qaHistory).toEqual([
       { role: 'user', text: 'Q1?' },
       { role: 'model', text: 'A1.' },
+      { role: 'assistant', text: 'A2.' },
     ]);
   });
 

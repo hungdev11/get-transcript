@@ -145,7 +145,7 @@ function attachRoutes(app, { store, bus, worker, promptsDir, expand, getVideoMet
     if (Array.isArray(b.qaHistory)) {
       // Cap entries at 50 to avoid pathological growth; keep role + text only.
       patch.qaHistory = b.qaHistory
-        .filter(h => h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string')
+        .filter(h => h && (h.role === 'user' || h.role === 'model' || h.role === 'assistant') && typeof h.text === 'string')
         .map(h => ({ role: h.role, text: h.text }))
         .slice(-50);
     }
