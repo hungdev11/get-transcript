@@ -40,7 +40,7 @@ function clearKey() {
 function getConfig() {
   const store = ls();
   const raw = store ? store.getItem(CFG_STORAGE) : null;
-  const base = { ...DEFAULT_CFG, customPrompt: '' };
+  const base = { ...DEFAULT_CFG };
   if (!raw) return base;
   try {
     return { ...base, ...JSON.parse(raw) };
@@ -49,13 +49,12 @@ function getConfig() {
   }
 }
 
-// Whitelisted: model, defaultPrompt, customPrompt. Anything else (notably an
+// Whitelisted: model, defaultPrompt. Anything else (notably an
 // apiKey) is dropped so the browser-side key never round-trips through config.
 function setConfig(patch) {
   const next = { ...getConfig() };
   if (patch && typeof patch.model === 'string') next.model = patch.model.trim();
   if (patch && typeof patch.defaultPrompt === 'string') next.defaultPrompt = patch.defaultPrompt.trim();
-  if (patch && typeof patch.customPrompt === 'string') next.customPrompt = patch.customPrompt;
   const store = ls();
   if (store) store.setItem(CFG_STORAGE, JSON.stringify(next));
   return next;
@@ -115,10 +114,7 @@ async function summarize({ promptContent, transcript }) {
     throw err;
   }
   const cfg = getConfig();
-  // Custom prompt (nếu có) thắng prompt mặc định từ server.
-  const trimmedCustom = (cfg.customPrompt || '').trim();
-  const effectivePrompt = trimmedCustom || (promptContent || '').trim();
-  const augmented = withTimestampRule(effectivePrompt);
+  const augmented = withTimestampRule((promptContent || '').trim());
   const summary = await callGemini({
     apiKey: key,
     model: cfg.model,
@@ -128,7 +124,7 @@ async function summarize({ promptContent, transcript }) {
   return {
     summary,
     model: cfg.model,
-    promptName: trimmedCustom ? '(custom)' : cfg.defaultPrompt,
+    promptName: cfg.defaultPrompt,
   };
 }
 
