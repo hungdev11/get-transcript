@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chào mừng — YouTube Transcript</title>
+  <style>
+    /* Self-contained styles — no dependency on global style.css so the
+       welcome page can render even if styles are broken elsewhere. */
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      background: #f4f5f7;
+      color: #1a1a1a;
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+    }
+    .welcome {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .welcome__hero {
+      text-align: center;
+      padding: 24px 0 32px;
+    }
+    .welcome__title {
+      font-size: 28px;
+      margin: 0 0 8px;
+      font-weight: 700;
+    }
+    .welcome__subtitle {
+      font-size: 16px;
+      color: #555;
+      margin: 0;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e0e2e6;
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card h2 {
+      font-size: 14px;
+      font-weight: 600;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 0 0 12px;
+    }
+    .features {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .features li {
+      padding: 6px 0 6px 24px;
+      position: relative;
+    }
+    .features li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: #4a90e2;
+      font-weight: bold;
+    }
+    .features__note {
+      margin: 12px 0 0;
+      padding-top: 12px;
+      border-top: 1px dashed #e0e2e6;
+      font-size: 13px;
+      color: #777;
+    }
+    .steps ol {
+      padding-left: 20px;
+      margin: 0 0 16px;
+    }
+    .steps ol li {
+      padding: 3px 0;
+    }
+    .btn {
+      display: inline-block;
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, transform 0.05s;
+      font-family: inherit;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary {
+      background: #4a90e2;
+      color: #fff;
+    }
+    .btn--primary:hover:not(:disabled) { background: #3a7bc8; }
+    .btn--primary:disabled {
+      background: #c4c8d0;
+      cursor: not-allowed;
+    }
+    .btn--secondary {
+      background: transparent;
+      color: #4a90e2;
+      padding: 8px 12px;
+      font-weight: 500;
+    }
+    .btn--secondary:hover { text-decoration: underline; }
+    .btn--block {
+      display: block;
+      width: 100%;
+      text-align: center;
+    }
+    .key-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #c4c8d0;
+      border-radius: 6px;
+      font-size: 15px;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+    .key-input:focus {
+      outline: none;
+      border-color: #4a90e2;
+      box-shadow: 0 0 0 3px rgba(74,144,226,0.15);
+    }
+    .key-input-wrap {
+      margin-bottom: 6px;
+    }
+    .key-hint {
+      font-size: 13px;
+      color: #777;
+      margin: 0;
+    }
+    .key-error {
+      color: #c53030;
+      font-size: 13px;
+      margin: 6px 0 0;
+      min-height: 1em;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .skip {
+      display: block;
+      text-align: center;
+      margin-top: 12px;
+    }
+    .faq {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      padding: 16px 0;
+    }
+    .faq h2 {
+      margin-bottom: 12px;
+    }
+    .faq__item {
+      padding: 8px 0;
+      border-bottom: 1px dashed #e0e2e6;
+    }
+    .faq__item:last-child { border-bottom: 0; }
+    .faq__q {
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .faq__a {
+      margin: 0;
+      color: #555;
+      font-size: 14px;
+    }
+
+    /* Mobile */
+    @media (max-width: 480px) {
+      body { padding: 16px 12px 32px; }
+      .welcome__title { font-size: 24px; }
+      .card { padding: 16px; }
+      .faq { display: none; } /* hide on very small screens — FAQ not critical */
+    }
+  </style>
+</head>
+<body>
+  <main class="welcome">
+    <div class="welcome__hero">
+      <h1 class="welcome__title">🎬 YouTube Transcript</h1>
+      <p class="welcome__subtitle">Tóm tắt video YouTube bằng AI Gemini</p>
+    </div>
+
+    <div class="card">
+      <ul class="features">
+        <li>Tóm tắt tự động bằng Gemini AI</li>
+        <li>Click <code>[mm:ss]</code> để nhảy đến đoạn đó trong video</li>
+        <li>Hỏi đáp về nội dung video</li>
+      </ul>
+      <p class="features__note">
+        Tất cả xử lý trong trình duyệt của bạn. Không qua server của chúng tôi.
+      </p>
+    </div>
+
+    <div class="card steps">
+      <h2>Bước 1 — Lấy Gemini API key (miễn phí)</h2>
+      <ol>
+        <li>Click nút bên dưới</li>
+        <li>Đăng nhập Google (nếu chưa)</li>
+        <li>Click "Create API key"</li>
+        <li>Copy key (bắt đầu bằng <code>AIza...</code>)</li>
+      </ol>
+      <a
+        class="btn btn--primary"
+        href="https://aistudio.google.com/apikey"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        🔑 Lấy API key miễn phí ↗
+      </a>
+    </div>
+
+    <div class="card">
+      <h2>Bước 2 — Dán key vào ô bên dưới</h2>
+      <div class="key-input-wrap">
+        <input
+          id="key-input"
+          class="key-input"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="AIza..."
+        />
+      </div>
+      <p class="key-hint">
+        Key chỉ lưu trong trình duyệt của bạn (localStorage). Không gửi lên server.
+      </p>
+      <p id="key-error" class="key-error" role="alert"></p>
+      <div class="actions">
+        <button id="save-btn" class="btn btn--primary btn--block" disabled>
+          💾 Lưu và bắt đầu
+        </button>
+      </div>
+      <a id="skip-link" class="btn btn--secondary skip" href="#">
+        Thử transcript trước (không cần key) →
+      </a>
+    </div>
+
+    <section class="card faq">
+      <h2>Câu hỏi thường gặp</h2>
+      <div class="faq__item">
+        <p class="faq__q">API key có miễn phí không?</p>
+        <p class="faq__a">
+          Có. Google cung cấp free tier (15 RPM, 1M TPM) — đủ cho vài chục
+          video/ngày.
+        </p>
+      </div>
+      <div class="faq__item">
+        <p class="faq__q">Key của tôi có an toàn không?</p>
+        <p class="faq__a">
+          Chỉ lưu trong trình duyệt của bạn (localStorage). Không gửi lên server,
+          không chia sẻ với ai.
+        </p>
+      </div>
+      <div class="faq__item">
+        <p class="faq__q">Tại sao không có sẵn key?</p>
+        <p class="faq__a">
+          Vì app gọi Gemini từ trình duyệt của bạn — dùng IP của bạn, tránh bị
+          IP-block server.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    // Inline ESM — no bundler dependency. Saves onboarding state to localStorage
+    // and redirects to /. Mirrors the same localStorage key the rest of the
+    // app reads via summarize-client.mjs:getKey()/setKey().
+
+    const KEY_STORAGE = 'geminiKey';
+    const ONBOARDING_FLAG = 'hasSeenOnboarding';
+    const MIN_KEY_LENGTH = 20; // real Gemini keys are ~39 chars
+    const MAX_KEY_LENGTH = 500;
+
+    function setKey(key) {
+      try {
+        localStorage.setItem(KEY_STORAGE, key);
+      } catch (err) {
+        return { ok: false, error: 'Trình duyệt không lưu được — kiểm tra cài đặt private/incognito.' };
+      }
+      return { ok: true };
+    }
+
+    function setOnboardingFlag() {
+      try {
+        localStorage.setItem(ONBOARDING_FLAG, 'true');
+      } catch (err) {
+        // Non-fatal — flag is a UX nicety, not a security boundary.
+      }
+    }
+
+    function validate(key) {
+      const trimmed = key.trim();
+      if (!trimmed) return 'Vui lòng dán API key trước';
+      if (trimmed.length < MIN_KEY_LENGTH) return 'Key quá ngắn — Gemini key thường dài ~39 ký tự';
+      if (trimmed.length > MAX_KEY_LENGTH) return 'Key quá dài — key Gemini ~39 ký tự';
+      return null;
+    }
+
+    const input = document.getElementById('key-input');
+    const saveBtn = document.getElementById('save-btn');
+    const skipLink = document.getElementById('skip-link');
+    const errorEl = document.getElementById('key-error');
+
+    function updateButtonState() {
+      const trimmed = input.value.trim();
+      saveBtn.disabled = trimmed.length < MIN_KEY_LENGTH;
+      if (errorEl.textContent && trimmed) errorEl.textContent = '';
+    }
+
+    input.addEventListener('input', updateButtonState);
+    input.addEventListener('focus', () => {
+      // Defer focus slightly — fires before user finishes tab-switch if
+      // they opened the link in this same tab.
+      requestAnimationFrame(() => input.select());
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const err = validate(input.value);
+      if (err) {
+        errorEl.textContent = err;
+        input.focus();
+        return;
+      }
+      const result = setKey(input.value.trim());
+      if (!result.ok) {
+        errorEl.textContent = result.error;
+        return;
+      }
+      setOnboardingFlag();
+      window.location.href = '/';
+    });
+
+    skipLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      setOnboardingFlag();
+      window.location.href = '/';
+    });
+
+    // Allow Enter to submit from the input field.
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !saveBtn.disabled) {
+        e.preventDefault();
+        saveBtn.click();
+      }
+    });
+
+    // Auto-focus on load (deferred one frame so screen-reader users hear
+    // the page first; spec note: not in spec but harmless).
+    requestAnimationFrame(() => input.focus());
+  </script>
+</body>
+</html>

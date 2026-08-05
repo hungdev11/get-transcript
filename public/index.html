@@ -4,7 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>YouTube Transcript</title>
-  <link rel="stylesheet" href="/css/style.css?v=12">
+  <link rel="stylesheet" href="/css/style.css?v=14">
+  <script>
+    // First-time onboarding redirect. Runs before body parses, so the
+    // app shell is never even painted for new visitors. ?direct=1
+    // bypasses for power users / testing. If localStorage is unavailable
+    // (e.g. private browsing in some browsers), we silently skip — the
+    // app still works for transcript-only features.
+    (function () {
+      try {
+        if (localStorage.getItem('hasSeenOnboarding') !== 'true' &&
+            new URLSearchParams(location.search).get('direct') !== '1') {
+          location.replace('/welcome');
+        }
+      } catch (err) { /* localStorage disabled — continue */ }
+    })();
+  </script>
 </head>
 <body>
   <header class="header">
@@ -56,6 +71,6 @@
   <div class="modal hidden" id="preview-modal"></div>
   <div class="modal hidden" id="settings-modal"></div>
 
-  <script type="module" src="/js/main.js?v=13"></script>
+  <script type="module" src="/js/main.js?v=15"></script>
 </body>
 </html>
