@@ -59,6 +59,70 @@ function setConfig(patch) {
   return next;
 }
 
+async function callGemini({ apiKey, model, systemPrompt, userText, history = [] }) {
+  if (!apiKey) {
+    const err = new Error('Chưa có Gemini API key');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  if (!model) model = 'gemini-2.5-flash';
+
+  const contents = [];
+  if (history.length) {
+    for (const h of history) {
+      contents.push({ role: h.role, parts: [{ text: h.text }] });
+    }
+  }
+  const composed = `${systemPrompt}\n\n---\n\n${userText}`;
+  contents.push({ role: 'user', parts: [{ text: composed }] });
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents,
+      generationConfig: { temperature: 0.4 },
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    err.code = 'SUMMARIZE_FAILED';
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+  if (!text) {
+    const err = new Error('Gemini trả về response rỗng');
+    err.code = 'SUMMARIZE_EMPTY';
+    throw err;
+  }
+  return text;
+}
+
+async function summarize({ promptContent, transcript }) {
+  const key = getKey();
+  if (!key) {
+    const err = new Error('Chưa có Gemini API key');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  const cfg = getConfig();
+  const augmented = withTimestampRule(promptContent);
+  const summary = await callGemini({
+    apiKey: key,
+    model: cfg.model,
+    systemPrompt: augmented,
+    userText: transcript,
+  });
+  return { summary, model: cfg.model, promptName: cfg.defaultPrompt };
+}
+
 module.exports = {
   withTimestampRule,
   getKey,
@@ -66,4 +130,6 @@ module.exports = {
   clearKey,
   getConfig,
   setConfig,
+  callGemini,
+  summarize,
 };
