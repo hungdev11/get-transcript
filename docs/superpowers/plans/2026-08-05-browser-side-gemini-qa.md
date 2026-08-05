@@ -916,7 +916,7 @@ Open `public/js/components/settingsModal.js`. Identify the form-rendering functi
 Replace the existing form rendering with:
 
 ```js
-import { setKey, getKey, setConfig, getConfig } from '../summarize-client.js';
+import { setKey, getKey, setConfig, getConfig } from '../summarize-client.mjs';
 import { api } from '../api.js';
 
 async function renderForm(form, onSaved) {
@@ -993,7 +993,7 @@ import { mountSettingsModal } from './settingsModal.js';
 ```
 with:
 ```js
-import * as sc from '../summarize-client.js';
+import * as sc from '../summarize-client.mjs';
 import { mountSettingsModal } from './settingsModal.js';
 import { mountQaThread } from './qaThread.js';
 ```
@@ -1248,7 +1248,7 @@ git commit -m "feat(detail): client-side summarize + suggested questions + Q&A"
 - [ ] **Step 1: Implement**
 
 ```js
-import * as sc from '../summarize-client.js';
+import * as sc from '../summarize-client.mjs';
 import { renderMarkdown } from './markdown.js';
 
 const qnaThreads = new Map();
