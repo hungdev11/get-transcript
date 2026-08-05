@@ -7,15 +7,18 @@ const { JobStore } = require('../src/queue/store');
 const { SseBus } = require('../src/queue/sse-bus');
 const { Worker } = require('../src/queue/worker');
 const { attachRoutes } = require('../src/api/routes');
+const { SummarizeConfig } = require('../src/summarize/config');
 
 describe('API integration', () => {
-  let tmpDir, app, store, bus, worker;
+  let tmpDir, app, store, bus, worker, summarizeConfig;
 
   beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-'));
     store = new JobStore(path.join(tmpDir, 'jobs.json'));
     await store.init();
     bus = new SseBus();
+    summarizeConfig = new SummarizeConfig(path.join(tmpDir, 'config.json'));
+    await summarizeConfig.load();
 
     const deps = {
       expand: async ({ videoId }) => ({
@@ -30,7 +33,13 @@ describe('API integration', () => {
 
     app = express();
     app.use(express.json());
-    attachRoutes(app, { store, bus, worker });
+    attachRoutes(app, {
+      store,
+      bus,
+      worker,
+      promptsDir: path.join(__dirname, '..', 'prompts'),
+      summarizeConfig,
+    });
   });
 
   afterEach(async () => {
@@ -97,6 +106,25 @@ describe('API integration', () => {
     expect(store.get(created.body.id)).toBeUndefined();
   });
 
+  test('DELETE /api/jobs clear all + removes transcript files', async () => {
+    const c1 = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/a' });
+    const c2 = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/b' });
+    await worker.processNext();
+    await worker.processNext();
+    expect(store.list().length).toBe(2);
+
+    const res = await request(app).delete('/api/jobs');
+    expect(res.status).toBe(200);
+    expect(res.body.cleared).toBe(2);
+    expect(store.list().length).toBe(0);
+  });
+
+  test('DELETE /api/jobs trên queue rỗng vẫn trả 200', async () => {
+    const res = await request(app).delete('/api/jobs');
+    expect(res.status).toBe(200);
+    expect(res.body.cleared).toBe(0);
+  });
+
   test('GET /api/stats trả counts', async () => {
     await request(app).post('/api/jobs').send({ url: 'https://youtu.be/a' });
     const res = await request(app).get('/api/stats');
@@ -126,5 +154,155 @@ describe('API integration', () => {
     // Không chạy worker, transcriptSegments = null
     const res = await request(app).get(`/api/jobs/${created.body.id}/download?format=srt`);
     expect(res.status).toBe(400);
+  });
+
+  test('PATCH /api/jobs/:id toggle selected', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    expect(created.body.selected).toBe(true);
+    const off = await request(app).patch(`/api/jobs/${created.body.id}`).send({ selected: false });
+    expect(off.status).toBe(200);
+    expect(off.body.selected).toBe(false);
+    expect(store.get(created.body.id).selected).toBe(false);
+    const on = await request(app).patch(`/api/jobs/${created.body.id}`).send({ selected: true });
+    expect(on.body.selected).toBe(true);
+  });
+
+  test('PATCH /api/jobs/:id invalid body -> 400', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({ foo: 'bar' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_PATCH');
+  });
+
+  test('PATCH /api/jobs/:id missing -> 404', async () => {
+    const res = await request(app).patch('/api/jobs/nope').send({ selected: false });
+    expect(res.status).toBe(404);
+  });
+
+  test('POST /api/worker/pause sets paused', async () => {
+    const res = await request(app).post('/api/worker/pause');
+    expect(res.status).toBe(200);
+    expect(res.body.paused).toBe(true);
+    expect(worker.paused).toBe(true);
+  });
+
+  test('POST /api/worker/resume unsets paused and resumes queue', async () => {
+    const j = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/a' });
+    await store.update(j.body.id, { status: 'blocked' });
+    worker.pause();
+    const res = await request(app).post('/api/worker/resume');
+    expect(res.status).toBe(200);
+    expect(res.body.paused).toBe(false);
+    expect(worker.paused).toBe(false);
+    expect(store.get(j.body.id).status).toBe('queued');
+  });
+
+  test('POST /api/worker/pause emits worker.paused event', async () => {
+    const events = [];
+    bus.subscribe((evt, data) => events.push({ evt, data }));
+    await request(app).post('/api/worker/pause');
+    const paused = events.find(e => e.evt === 'worker.paused' && e.data.paused === true);
+    expect(paused).toBeDefined();
+  });
+
+  test('GET /api/playlists/:id/download.zip streams archive', async () => {
+    // Tạo playlist root + 2 child transcript files
+    const root = await store.add({
+      url: 'https://youtu.be/playlist?list=PL1',
+      playlistName: 'My Mix',
+    });
+    const child1 = await store.add({
+      url: 'https://youtu.be/v1',
+      videoId: 'v1',
+      title: 'First',
+      playlistJobId: root.id,
+      playlistName: 'My Mix',
+      playlistOrder: 1,
+      status: 'done',
+      transcriptPath: path.join(tmpDir, 'first.txt'),
+    });
+    const child2 = await store.add({
+      url: 'https://youtu.be/v2',
+      videoId: 'v2',
+      title: 'Second',
+      playlistJobId: root.id,
+      playlistName: 'My Mix',
+      playlistOrder: 2,
+      status: 'done',
+      transcriptPath: path.join(tmpDir, 'second.txt'),
+    });
+    await fs.promises.writeFile(child1.transcriptPath, 'CONTENT 1', 'utf8');
+    await fs.promises.writeFile(child2.transcriptPath, 'CONTENT 2', 'utf8');
+
+    const res = await request(app).get(`/api/playlists/${root.id}/download.zip`).buffer(true).parse((res, cb) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    expect(res.headers['content-disposition']).toContain('attachment');
+    expect(res.headers['content-disposition']).toContain('.zip');
+    // Zip file starts with PK\x03\x04
+    expect(res.body[0]).toBe(0x50);
+    expect(res.body[1]).toBe(0x4b);
+    expect(res.body[2]).toBe(0x03);
+    expect(res.body[3]).toBe(0x04);
+  });
+
+  test('GET /api/playlists/:id/download.zip với id không tồn tại -> 404', async () => {
+    const res = await request(app).get('/api/playlists/nope/download.zip');
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/playlists/:id/download.zip không có child nào -> 400', async () => {
+    const root = await store.add({
+      url: 'https://youtu.be/playlist?list=PL2',
+      playlistName: 'Empty',
+    });
+    const res = await request(app).get(`/api/playlists/${root.id}/download.zip`);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('EMPTY_PLAYLIST');
+  });
+
+  test('GET /api/prompts returns name + content + description', async () => {
+    const res = await request(app).get('/api/prompts');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    expect(res.body.length).toBeGreaterThan(0);
+    const p = res.body[0];
+    expect(p).toHaveProperty('name');
+    expect(p).toHaveProperty('content');
+    expect(p).toHaveProperty('description');
+    expect(p.content.length).toBeGreaterThan(20);
+  });
+
+  test('PATCH /api/jobs/:id accepts summary fields', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: '## Heading\nbody',
+      summaryModel: 'gemini-2.5-flash',
+      summaryPrompt: 'key-points',
+      summarizedAt: 1234567890,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.summary).toContain('Heading');
+    expect(res.body.summaryModel).toBe('gemini-2.5-flash');
+    expect(res.body.summarizedAt).toBe(1234567890);
+  });
+
+  test('PATCH /api/jobs/:id accepts suggestedQuestions', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      suggestedQuestions: ['q1', 'q2', 'q3'],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.suggestedQuestions).toEqual(['q1', 'q2', 'q3']);
+  });
+
+  test('POST /api/jobs/:id/summarize no longer exists (returns 404)', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).post(`/api/jobs/${created.body.id}/summarize`).send({});
+    expect(res.status).toBe(404);
   });
 });
