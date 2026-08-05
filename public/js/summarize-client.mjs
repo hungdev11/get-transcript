@@ -171,7 +171,7 @@ async function askQuestion({ transcript, summary, question, history = [] }) {
   return { answer, history: newHistory };
 }
 
-module.exports = {
+export {
   withTimestampRule,
   getKey,
   setKey,

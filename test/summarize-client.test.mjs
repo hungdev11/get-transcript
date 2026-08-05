@@ -1,4 +1,4 @@
-const {
+import {
   withTimestampRule,
   getKey,
   setKey,
@@ -8,7 +8,7 @@ const {
   summarize,
   generateSuggestedQuestions,
   askQuestion,
-} = require('../public/js/summarize-client');
+} from '../public/js/summarize-client.mjs';
 
 beforeEach(() => {
   global.localStorage = {
