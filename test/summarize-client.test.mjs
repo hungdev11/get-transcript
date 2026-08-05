@@ -63,17 +63,17 @@ describe('config + key', () => {
   });
 
   test('getConfig returns defaults when nothing stored', () => {
-    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'great-books-summarizer' });
+    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'books', customPrompt: '' });
   });
 
   test('setConfig merges and persists', () => {
     setConfig({ defaultPrompt: 'key-points' });
-    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'key-points' });
+    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'key-points', customPrompt: '' });
   });
 
   test('setConfig ignores unknown keys', () => {
     setConfig({ model: 'gemini-2.0-flash', apiKey: 'leak', evil: true });
-    expect(getConfig()).toEqual({ model: 'gemini-2.0-flash', defaultPrompt: 'great-books-summarizer' });
+    expect(getConfig()).toEqual({ model: 'gemini-2.0-flash', defaultPrompt: 'books', customPrompt: '' });
   });
 });
 

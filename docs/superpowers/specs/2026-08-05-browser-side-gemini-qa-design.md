@@ -61,7 +61,7 @@ Single module that owns everything Gemini-related on the client:
 - `getKey()` — read `geminiKey` from `localStorage`; return `null` if
   missing.
 - `getConfig()` — read `summarizeCfg` from `localStorage`; default
-  `{ model: 'gemini-2.5-flash', defaultPrompt: 'great-books-summarizer' }`.
+  `{ model: 'gemini-2.5-flash', defaultPrompt: 'books' }`.
 - `setConfig(patch)` — write merged config back to `localStorage`.
 - `withTimestampRule(promptText)` — if `promptText` doesn't already
   mention `[mm:ss]` or `(t:`, append a footer rule instructing Gemini
@@ -166,10 +166,10 @@ Drop the `summarizeConfig` wiring from `attachRoutes`.
 
 ### 10. Prompt files
 
-- `prompts/quick-tldr.md` — append timestamp footer rule.
-- `prompts/great-books-summarizer.md` — append timestamp footer rule.
-- `prompts/key-points.md`, `prompts/section-outline.md`,
-  `prompts/topic-deep-dive.md` — already mandate timestamps; no change.
+- `prompts/tldr.md` — append timestamp footer rule.
+- `prompts/books.md` — append timestamp footer rule.
+- `prompts/key-points.md`, `prompts/outline.md`,
+  `prompts/deep-dive.md` — already mandate timestamps; no change.
 
 **Footer rule text** (added to prompts that don't have it):
 
