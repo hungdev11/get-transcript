@@ -964,6 +964,25 @@ body {
 }
 .settings-btn:hover { background: #eef0f3; }
 
+.sidebar-faq-link {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.sidebar-faq-link:hover {
+  background: #eef0f3;
+  color: var(--text);
+}
+
 /* Warning banner for stale summaries missing timestamps */
 .detail__warn {
   font-size: 12px;
