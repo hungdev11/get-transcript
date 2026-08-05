@@ -63,17 +63,32 @@ describe('config + key', () => {
   });
 
   test('getConfig returns defaults when nothing stored', () => {
-    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'books', customPrompt: '' });
+    expect(getConfig()).toEqual({ provider: 'gemini', model: 'gemini-2.5-flash', baseURL: '', customModel: '', defaultPrompt: 'books', customPrompt: '' });
   });
 
   test('setConfig merges and persists', () => {
     setConfig({ defaultPrompt: 'key-points' });
-    expect(getConfig()).toEqual({ model: 'gemini-2.5-flash', defaultPrompt: 'key-points', customPrompt: '' });
+    expect(getConfig()).toEqual({ provider: 'gemini', model: 'gemini-2.5-flash', baseURL: '', customModel: '', defaultPrompt: 'key-points', customPrompt: '' });
   });
 
   test('setConfig ignores unknown keys', () => {
     setConfig({ model: 'gemini-2.0-flash', apiKey: 'leak', evil: true });
-    expect(getConfig()).toEqual({ model: 'gemini-2.0-flash', defaultPrompt: 'books', customPrompt: '' });
+    expect(getConfig()).toEqual({ provider: 'gemini', model: 'gemini-2.0-flash', baseURL: '', customModel: '', defaultPrompt: 'books', customPrompt: '' });
+  });
+
+  test('legacy geminiKey is migrated to llmKeys.gemini on first read', () => {
+    global.localStorage._data = { geminiKey: 'AIza-legacy' };
+    expect(getKey()).toBe('AIza-legacy');
+    expect(global.localStorage.getItem('geminiKey')).toBeNull();
+    expect(JSON.parse(global.localStorage.getItem('llmKeys')).gemini).toBe('AIza-legacy');
+  });
+
+  test('setKey writes to the active provider slot, not a hardcoded one', () => {
+    setConfig({ provider: 'anthropic' });
+    setKey('sk-ant-test');
+    expect(getKey('anthropic')).toBe('sk-ant-test');
+    expect(getKey('gemini')).toBeNull();
+    expect(JSON.parse(global.localStorage.getItem('llmKeys'))).toEqual({ anthropic: 'sk-ant-test' });
   });
 });
 
@@ -81,7 +96,7 @@ describe('summarize()', () => {
   let originalFetch;
   beforeEach(() => {
     global.localStorage = {
-      _data: { geminiKey: 'AIza-test' },
+      _data: { llmKeys: JSON.stringify({ gemini: 'AIza-test' }) },
       getItem(k) { return this._data[k] ?? null; },
       setItem(k, v) { this._data[k] = String(v); },
       removeItem(k) { delete this._data[k]; },
@@ -151,7 +166,7 @@ describe('summarize()', () => {
 describe('generateSuggestedQuestions()', () => {
   beforeEach(() => {
     global.localStorage = {
-      _data: { geminiKey: 'AIza-test' },
+      _data: { llmKeys: JSON.stringify({ gemini: 'AIza-test' }) },
       getItem(k) { return this._data[k] ?? null; },
       setItem(k, v) { this._data[k] = String(v); },
     };
@@ -182,7 +197,7 @@ describe('generateSuggestedQuestions()', () => {
 describe('askQuestion()', () => {
   beforeEach(() => {
     global.localStorage = {
-      _data: { geminiKey: 'AIza-test' },
+      _data: { llmKeys: JSON.stringify({ gemini: 'AIza-test' }) },
       getItem(k) { return this._data[k] ?? null; },
     };
   });

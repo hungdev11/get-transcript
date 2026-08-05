@@ -11,10 +11,53 @@ function withTimestampRule(promptText) {
   return `${promptText.trim()}\n\n${TIMESTAMP_FOOTER}\n`;
 }
 
-const KEY_STORAGE = 'geminiKey';
+// Adding a provider is a single entry here — no registry, no dispatch table.
+const PROVIDERS = {
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini',
+    defaultBaseURL: 'https://generativelanguage.googleapis.com',
+    defaultModel: 'gemini-2.5-flash',
+    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    keyURL: 'https://aistudio.google.com/apikey',
+    keyPlaceholder: 'AIza…',
+    keyHint: 'Bắt đầu bằng AIza...',
+    keyPrefix: 'AIza',
+  },
+  anthropic: {
+    id: 'anthropic',
+    label: 'Anthropic (Claude)',
+    defaultBaseURL: 'https://api.anthropic.com',
+    defaultModel: 'claude-sonnet-4-5',
+    models: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
+    keyURL: 'https://console.anthropic.com/settings/keys',
+    keyPlaceholder: 'sk-ant-…',
+    keyHint: 'Bắt đầu bằng sk-ant-...',
+    keyPrefix: 'sk-ant-',
+  },
+  openai: {
+    id: 'openai',
+    label: 'OpenAI (hoặc tương thích)',
+    defaultBaseURL: 'https://api.openai.com',
+    defaultModel: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o'],
+    keyURL: 'https://platform.openai.com/api-keys',
+    keyPlaceholder: 'sk-…',
+    keyHint: 'Bắt đầu bằng sk-...',
+    keyPrefix: 'sk-',
+  },
+};
+
+const PROVIDER_IDS = Object.keys(PROVIDERS);
+
+const LEGACY_KEY_STORAGE = 'geminiKey';
+const KEY_STORAGE = 'llmKeys';
 const CFG_STORAGE = 'summarizeCfg';
 const DEFAULT_CFG = {
+  provider: 'gemini',
   model: 'gemini-2.5-flash',
+  baseURL: '',
+  customModel: '',
   defaultPrompt: 'books',
   customPrompt: '',
 };
@@ -25,23 +68,91 @@ function ls() {
   return globalThis.localStorage;
 }
 
-function getKey() {
+// One-time upgrade from the single-provider layout: `geminiKey` string →
+// `llmKeys.gemini`, and the three new cfg fields backfilled. Idempotent, and
+// re-run lazily on every read so a tab opened before the upgrade still heals.
+function migrate() {
   const store = ls();
-  return store ? store.getItem(KEY_STORAGE) : null;
+  if (!store) return;
+
+  // a. legacy single key → per-provider slot
+  const legacy = store.getItem(LEGACY_KEY_STORAGE);
+  if (legacy) {
+    let keys = {};
+    try { keys = JSON.parse(store.getItem(KEY_STORAGE) || '{}') || {}; } catch { keys = {}; }
+    if (!keys.gemini) {
+      keys.gemini = legacy;
+      store.setItem(KEY_STORAGE, JSON.stringify(keys));
+    }
+    store.removeItem(LEGACY_KEY_STORAGE);
+  }
+
+  // b. backfill the new cfg fields (only when a cfg was actually stored —
+  // an absent cfg already reads back as DEFAULT_CFG).
+  const raw = store.getItem(CFG_STORAGE);
+  if (!raw) return;
+  let cfg;
+  try { cfg = JSON.parse(raw); } catch { return; }
+  if (!cfg || typeof cfg !== 'object') return;
+  let changed = false;
+  for (const field of ['provider', 'baseURL', 'customModel']) {
+    if (!(field in cfg)) {
+      cfg[field] = DEFAULT_CFG[field];
+      changed = true;
+    }
+  }
+  if (changed) store.setItem(CFG_STORAGE, JSON.stringify(cfg));
+}
+
+migrate();
+
+// Always returns all three slots; missing ones are `undefined` (never null) so
+// JSON.stringify drops them and the stored blob stays minimal.
+function readKeys() {
+  migrate();
+  const store = ls();
+  let parsed = {};
+  if (store) {
+    try { parsed = JSON.parse(store.getItem(KEY_STORAGE) || '{}') || {}; } catch { parsed = {}; }
+  }
+  const keys = {};
+  for (const id of PROVIDER_IDS) keys[id] = parsed[id] || undefined;
+  return keys;
+}
+
+function writeKeys(keys) {
+  const store = ls();
+  if (!store) return;
+  store.setItem(KEY_STORAGE, JSON.stringify(keys));
+}
+
+function activeProvider() {
+  const id = getConfig().provider;
+  return PROVIDERS[id] ? id : DEFAULT_CFG.provider;
+}
+
+function getKey(providerId) {
+  const id = providerId || activeProvider();
+  return readKeys()[id] ?? null;
 }
 
 function setKey(key) {
-  const store = ls();
-  if (!store) return;
-  if (key) store.setItem(KEY_STORAGE, key);
-  else store.removeItem(KEY_STORAGE);
+  const id = activeProvider();
+  const keys = readKeys();
+  if (key) keys[id] = key;
+  else delete keys[id];
+  writeKeys(keys);
 }
 
-function clearKey() {
-  setKey(null);
+function clearKey(providerId) {
+  const id = providerId || activeProvider();
+  const keys = readKeys();
+  delete keys[id];
+  writeKeys(keys);
 }
 
 function getConfig() {
+  migrate();
   const store = ls();
   const raw = store ? store.getItem(CFG_STORAGE) : null;
   const base = { ...DEFAULT_CFG };
@@ -53,11 +164,17 @@ function getConfig() {
   }
 }
 
-// Whitelisted: model, defaultPrompt, customPrompt. Anything else (notably an
-// apiKey) is dropped so the browser-side key never round-trips through config.
+// Whitelisted: provider, model, baseURL, customModel, defaultPrompt,
+// customPrompt. Anything else (notably an apiKey) is dropped so the
+// browser-side key never round-trips through config.
 function setConfig(patch) {
   const next = { ...getConfig() };
+  if (patch && typeof patch.provider === 'string' && PROVIDERS[patch.provider.trim()]) {
+    next.provider = patch.provider.trim();
+  }
   if (patch && typeof patch.model === 'string') next.model = patch.model.trim();
+  if (patch && typeof patch.baseURL === 'string') next.baseURL = patch.baseURL.trim();
+  if (patch && typeof patch.customModel === 'string') next.customModel = patch.customModel.trim();
   if (patch && typeof patch.defaultPrompt === 'string') next.defaultPrompt = patch.defaultPrompt.trim();
   if (patch && typeof patch.customPrompt === 'string') next.customPrompt = patch.customPrompt;
   const store = ls();
@@ -186,6 +303,8 @@ async function askQuestion({ transcript, summary, question, history = [] }) {
 
 export {
   withTimestampRule,
+  PROVIDERS,
+  readKeys,
   getKey,
   setKey,
   clearKey,
