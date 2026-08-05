@@ -16,15 +16,22 @@ export function mountSettingsModal() {
     const currentKey = getKey();
 
     const promptOptionsHtml = prompts.map(p => {
-      const desc = String(p.description || '').slice(0, 60);
-      return `<option value="${escapeHtml(p.name)}" ${cfg.defaultPrompt === p.name ? 'selected' : ''}>${escapeHtml(p.name)}${desc ? ' — ' + escapeHtml(desc) : ''}</option>`;
+      return `<option value="${escapeHtml(p.name)}" ${cfg.defaultPrompt === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`;
     }).join('');
+
+    const customPrompt = cfg.customPrompt || '';
+    const isCustom = customPrompt.trim().length > 0;
 
     form.innerHTML = `
       <label>
         <span>Gemini API key</span>
         <input type="password" name="geminiKey" autocomplete="off" placeholder="${currentKey ? '•••••• (đã lưu)' : 'AIza…'}" />
         <small>Key chỉ lưu trong trình duyệt (localStorage). Không gửi lên server.</small>
+        ${currentKey ? '' : `
+        <div class="settings-get-key">
+          Chưa có key? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy API key miễn phí tại Google AI Studio →</a>
+        </div>
+        `}
       </label>
 
       <label>
@@ -39,11 +46,32 @@ export function mountSettingsModal() {
         </select>
       </label>
 
+      <label>
+        <span>
+          Custom prompt
+          <span class="settings-badge ${isCustom ? 'settings-badge--active' : 'settings-badge--muted'}" id="custom-prompt-badge">
+            ${isCustom ? 'Đang dùng' : 'Bỏ qua'}
+          </span>
+        </span>
+        <textarea name="customPrompt" id="custom-prompt-textarea" rows="6" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho Gemini.">${escapeHtml(customPrompt)}</textarea>
+        <small>Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn.</small>
+      </label>
+
       <div class="settings-buttons">
         <button type="button" class="btn" id="settings-cancel">Hủy</button>
         <button type="submit" class="btn btn--primary">Lưu</button>
       </div>
     `;
+
+    // Live-toggle badge as the user types so they know whether the textarea
+    // is currently in effect.
+    const ta = form.querySelector('#custom-prompt-textarea');
+    const badge = form.querySelector('#custom-prompt-badge');
+    ta.addEventListener('input', () => {
+      const on = ta.value.trim().length > 0;
+      badge.textContent = on ? 'Đang dùng' : 'Bỏ qua';
+      badge.className = `settings-badge ${on ? 'settings-badge--active' : 'settings-badge--muted'}`;
+    });
 
     form.querySelector('#settings-cancel').addEventListener('click', () => {
       if (onCancel) onCancel();
@@ -58,6 +86,7 @@ export function mountSettingsModal() {
       setConfig({
         model: String(data.get('model') || '').trim(),
         defaultPrompt: String(data.get('defaultPrompt') || ''),
+        customPrompt: String(data.get('customPrompt') || ''),
       });
       if (onSaved) onSaved();
     };

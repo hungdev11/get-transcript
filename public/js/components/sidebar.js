@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { createJobItem } from './jobItem.js';
 import { createPlaylistGroup } from './playlistGroup.js';
 import { mountSettingsModal } from './settingsModal.js';
+import { SAMPLE_VIDEO_URL } from '../constants.js';
 
 export function mountSidebar() {
   const form = document.getElementById('input-form');
@@ -15,6 +16,7 @@ export function mountSidebar() {
   const statsEl = document.getElementById('stats');
   const totalBarEl = document.getElementById('total-progress-bar');
   const totalTextEl = document.getElementById('total-progress-text');
+  const sampleBtn = document.getElementById('sample-btn');
 
   const settingsCtl = mountSettingsModal();
   if (settingsBtn) {
@@ -34,6 +36,21 @@ export function mountSidebar() {
       alert(err.message);
     }
   });
+
+  // Sample video button — pre-fills input and submits. Wired here so the
+  // existing submit handler runs (single source of truth for validation +
+  // error UX). The button lives in index.html below the input form.
+  if (sampleBtn) {
+    sampleBtn.addEventListener('click', async () => {
+      input.value = SAMPLE_VIDEO_URL;
+      // Trigger native form submit so we hit the existing handler above.
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+      }
+    });
+  }
 
   resumeBtn.addEventListener('click', async () => {
     try { await api.resumeAll(); } catch (err) { alert(err.message); }

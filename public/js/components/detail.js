@@ -6,11 +6,70 @@ import * as sc from '../summarize-client.mjs';
 import { mountSettingsModal } from './settingsModal.js';
 import { mountQaThread } from './qaThread.js';
 import { renderMarkdown } from './markdown.js';
+import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
 
 const TABS = [
   { id: 'original', label: 'Bản gốc' },
   { id: 'summary', label: 'Bản tóm tắt' },
 ];
+
+// Render the hero empty state shown when no job is selected. Pure DOM
+// (no innerHTML injection) so future i18n / dynamic content is safe.
+// Includes a "Thử video mẫu" button that drives the same code path as
+// the sidebar's sample button (paste into url-input + submit).
+function renderEmptyState(root) {
+  root.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'detail__empty-hero';
+
+  const icon = document.createElement('div');
+  icon.className = 'detail__empty-icon';
+  icon.textContent = '📺';
+  wrap.appendChild(icon);
+
+  const title = document.createElement('h2');
+  title.className = 'detail__empty-title';
+  title.textContent = 'Tóm tắt YouTube bằng AI';
+  wrap.appendChild(title);
+
+  const features = document.createElement('ul');
+  features.className = 'detail__empty-features';
+  for (const text of [
+    'Tóm tắt tự động bằng Gemini AI',
+    'Click [mm:ss] để nhảy đến đoạn đó trong video',
+    'Hỏi đáp về nội dung video',
+  ]) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    features.appendChild(li);
+  }
+  wrap.appendChild(features);
+
+  const sampleBtn = document.createElement('button');
+  sampleBtn.type = 'button';
+  sampleBtn.className = 'btn btn--primary detail__empty-sample';
+  sampleBtn.textContent = '▶ Thử với video mẫu';
+  sampleBtn.title = SAMPLE_VIDEO_LABEL;
+  sampleBtn.addEventListener('click', () => {
+    const input = document.getElementById('url-input');
+    const form = document.getElementById('input-form');
+    if (!input || !form) return;
+    input.value = SAMPLE_VIDEO_URL;
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit();
+    } else {
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+  wrap.appendChild(sampleBtn);
+
+  const hint = document.createElement('p');
+  hint.className = 'detail__empty-hint';
+  hint.textContent = 'Hoặc paste link YouTube bất kỳ vào ô bên trái';
+  wrap.appendChild(hint);
+
+  root.appendChild(wrap);
+}
 
 export function mountDetail() {
   const root = document.getElementById('detail');
@@ -24,7 +83,7 @@ export function mountDetail() {
   store.subscribe(async (state) => {
     const job = state.selectedId ? state.jobs.get(state.selectedId) : null;
     if (!job) {
-      root.innerHTML = '<div class="detail__empty"><p>← Chọn một video để xem transcript</p></div>';
+      renderEmptyState(root);
       return;
     }
 
@@ -168,28 +227,34 @@ export function mountDetail() {
       // Load prompt list once (cached by browser after first fetch)
       const prompts = await api.listPrompts();
       const cfg = sc.getConfig();
+      // Per-job lock: once a summary exists, keep using the prompt that
+      // produced it. Otherwise use the user's current Settings (defaultPrompt
+      // from the dropdown, or customPrompt from the textarea).
       const activePromptName = fullJob.summaryPrompt || cfg.defaultPrompt;
 
       const actions = document.createElement('div');
       actions.className = 'detail__actions';
 
-      const promptSelect = document.createElement('select');
-      promptSelect.className = 'detail__prompt-select';
-      for (const p of prompts) {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = `${p.name} — ${p.description.slice(0, 60)}`;
-        if (p.name === activePromptName) opt.selected = true;
-        promptSelect.appendChild(opt);
+      // Read-only badge: prompt choice now lives in Settings, not in this tab.
+      const promptLabel = document.createElement('span');
+      promptLabel.className = 'detail__prompt-label';
+      const isCustom = (cfg.customPrompt || '').trim().length > 0;
+      promptLabel.innerHTML = `Prompt: <strong>${escapeHtml(isCustom ? '(custom từ Settings)' : activePromptName)}</strong>` +
+        (fullJob.summary ? '' : ' · <a href="#" class="detail__prompt-edit">đổi trong Settings</a>');
+      actions.appendChild(promptLabel);
+      const editLink = promptLabel.querySelector('.detail__prompt-edit');
+      if (editLink) {
+        editLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          settingsCtl.open().catch(() => {});
+        });
       }
-      if (fullJob.summary) promptSelect.disabled = true; // locked per spec
-      actions.appendChild(promptSelect);
 
       const sumBtn = document.createElement('button');
       sumBtn.className = 'btn btn--primary';
       sumBtn.textContent = fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt';
       if (tooShort && !fullJob.summary) sumBtn.disabled = true;
-      sumBtn.addEventListener('click', () => doSummarize(sumBtn, promptSelect));
+      sumBtn.addEventListener('click', () => doSummarize(sumBtn));
       actions.appendChild(sumBtn);
 
       if (fullJob.summary) {
@@ -289,16 +354,27 @@ export function mountDetail() {
         });
       }
 
-      async function doSummarize(btn, selectEl) {
+      async function doSummarize(btn) {
         if (!sc.getKey()) {
-          if (confirm('Chưa có Gemini API key. Mở Settings để thêm ngay?')) {
+          // No API key — show 2-step guidance instead of a bare confirm.
+          // Persona 10: users don't know what an "API key" is.
+          const goGetKey = confirm(
+            'Bạn chưa có Gemini API key (cần cho AI tóm tắt).\n\n' +
+            'Bước 1: Lấy key miễn phí tại:\n' +
+            'https://aistudio.google.com/apikey\n\n' +
+            'Bước 2: Mở Settings để dán key.\n\n' +
+            'Mở Settings ngay?'
+          );
+          if (goGetKey) {
             settingsCtl.open().catch(() => {});
           }
           return;
         }
-        const chosenPromptName = selectEl.value;
-        // Persist choice for next session
-        sc.setConfig({ defaultPrompt: chosenPromptName });
+        // Prompt choice lives in Settings (defaultPrompt or customPrompt) —
+        // sc.summarize() handles the customPrompt-vs-promptContent priority.
+        const currentCfg = sc.getConfig();
+        const isCustom = (currentCfg.customPrompt || '').trim().length > 0;
+        const chosenPromptName = isCustom ? '__custom__' : currentCfg.defaultPrompt;
 
         btn.disabled = true;
         const orig = btn.textContent;
@@ -316,12 +392,16 @@ export function mountDetail() {
         };
         document.addEventListener('visibilitychange', onVis);
         try {
-          const promptsList = await api.listPrompts();
-          const promptEntry = promptsList.find(p => p.name === chosenPromptName);
-          if (!promptEntry) throw new Error(`Không tìm thấy prompt: ${chosenPromptName}`);
+          let promptContent = '';
+          if (!isCustom) {
+            const promptsList = await api.listPrompts();
+            const promptEntry = promptsList.find(p => p.name === chosenPromptName);
+            if (!promptEntry) throw new Error(`Không tìm thấy prompt: ${chosenPromptName}`);
+            promptContent = promptEntry.content;
+          }
 
           const { summary, model } = await sc.summarize({
-            promptContent: promptEntry.content,
+            promptContent,
             transcript: transcript,
           });
 
@@ -352,7 +432,7 @@ export function mountDetail() {
               settingsCtl.open().catch(() => {});
             }
           } else if (err.status === 429 || err.status === 403) {
-            alert('Gemini đang chặn IP này. Đổi mạng hoặc dùng VPN.');
+            alert('Gemini đang chặn IP này. Đời mạng hoặc dùng VPN.');
           } else {
             alert('Lỗi tóm tắt: ' + err.message);
           }
@@ -364,4 +444,13 @@ export function mountDetail() {
       }
     }
   });
+}
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

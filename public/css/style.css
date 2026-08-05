@@ -98,6 +98,29 @@ body {
 
 .input-form__submit:hover { background: var(--primary-hover); }
 
+/* Sample video button — secondary action below the URL input. Visible only
+   when the sidebar is rendered; doesn't take focus from the input field. */
+.sample-btn {
+  display: block;
+  width: 100%;
+  margin: -4px 0 8px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.sample-btn:hover {
+  background: var(--surface, #fff);
+  color: var(--text);
+  border-color: var(--primary, #4a90e2);
+}
+.sample-btn:active { transform: translateY(1px); }
+
 .block-banner {
   background: #fff8c5;
   border-bottom: 1px solid var(--border);
@@ -316,6 +339,58 @@ body {
   justify-content: center;
   height: 100%;
   color: var(--text-muted);
+}
+
+/* Onboarding hero empty state — replaces the flat "← Chọn một video" text
+   with a richer intro shown when no job is selected. Persona 10 fix. */
+.detail__empty-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 32px 24px;
+  text-align: center;
+  gap: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.detail__empty-icon {
+  font-size: 56px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.detail__empty-title {
+  font-size: 22px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+.detail__empty-features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  color: var(--text-muted);
+}
+.detail__empty-features li {
+  padding: 4px 0 4px 22px;
+  position: relative;
+}
+.detail__empty-features li::before {
+  content: "▸";
+  position: absolute;
+  left: 0;
+  color: var(--primary, #4a90e2);
+  font-weight: bold;
+}
+.detail__empty-sample {
+  margin-top: 4px;
+}
+.detail__empty-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
 }
 
 .detail__title {
@@ -735,6 +810,26 @@ body {
   gap: 12px;
   padding: 12px 0;
 }
+
+/* Inline "get API key" link under the key input. Shown only when no key
+   is saved (rendered conditionally by settingsModal.js). Persona 10 fix. */
+.settings-get-key {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--surface, #f4f5f7);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.settings-get-key a {
+  color: var(--primary, #4a90e2);
+  text-decoration: none;
+  font-weight: 600;
+}
+.settings-get-key a:hover {
+  text-decoration: underline;
+}
 .settings-form label {
   display: flex;
   flex-direction: column;
@@ -896,3 +991,128 @@ body {
   padding-left: 24px;
 }
 .playlist-group__list .job-item:last-child { border-bottom: none; }
+
+/* Read-only prompt label in Summary tab (replaces the inline dropdown).
+   The actual prompt choice now lives in Settings — this just shows the user
+   which prompt (or customPrompt) will be used for the next summarize call. */
+.detail__prompt-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  align-self: center;
+}
+.detail__prompt-label strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.detail__prompt-edit {
+  color: var(--text-muted);
+  text-decoration: underline;
+  font-size: 11px;
+}
+.detail__prompt-edit:hover { color: var(--text); }
+
+/* Q&A thread under Summary tab */
+.detail__qa {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qa__suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qa__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.qa__suggestion-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qa__suggestion {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text);
+}
+.qa__suggestion:hover { background: #eef0f3; }
+.qa__regen {
+  align-self: flex-start;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.qa__regen:hover { color: var(--text); text-decoration: underline; }
+
+.qa__thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.qa__empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.qa__bubble {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.qa__bubble--user {
+  background: #e0f2fe;
+  border-left: 3px solid #0284c7;
+}
+.qa__bubble--model {
+  background: #f3f4f6;
+  border-left: 3px solid #6b7280;
+}
+.qa__bubble-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.qa__bubble-body p { margin: 4px 0; }
+.qa__bubble-body p:first-child { margin-top: 0; }
+.qa__bubble-body p:last-child { margin-bottom: 0; }
+
+.qa__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qa__input {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  box-sizing: border-box;
+}
+.qa__input:focus { outline: none; border-color: var(--primary, #3b82f6); }
+.qa__form .btn--primary { align-self: flex-end; }
