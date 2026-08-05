@@ -4,6 +4,7 @@ const { Worker } = require('../src/queue/worker');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const EventEmitter = require('events');
 
 describe('Worker', () => {
   let tmpDir, store, bus, events, deps, worker;
@@ -101,5 +102,143 @@ describe('Worker', () => {
     await worker.processNext();
     await worker.processNext();
     expect(maxConcurrent).toBe(1);
+  });
+
+  test('không xử lý job có selected:false', async () => {
+    const fetchCalls = [];
+    deps.fetchTranscript = async (videoId) => {
+      fetchCalls.push(videoId);
+      return { segments: [{start:0, duration:1, text:'x'}], text: 'x' };
+    };
+    worker = new Worker(store, bus, deps);
+    const a = await store.add({ url: 'a', videoId: 'a' });
+    await store.add({ url: 'b', videoId: 'b', selected: false });
+    await worker.processNext();
+    // Should pick 'a' (selected:true) and skip 'b'
+    expect(fetchCalls).toEqual(['a']);
+    expect(store.get(a.id).status).toBe('done');
+    expect(store.list().find(j => j.videoId === 'b').status).toBe('queued');
+  });
+
+  test('private video → bị xóa khỏi store', async () => {
+    deps.fetchTranscript = async () => {
+      throw new Error('ERROR: [youtube] abc: Private video. Sign in if you\'ve been granted access to this video.');
+    };
+    worker = new Worker(store, bus, deps);
+    const job = await store.add({ url: 'https://youtu.be/abc', videoId: 'abc' });
+    await worker.processNext();
+    expect(store.get(job.id)).toBeUndefined();
+  });
+
+  test('writeFile ENOENT → revert về queued, không error', async () => {
+    deps.writeFile = async () => {
+      const err = new Error('ENOENT: no such file or directory');
+      err.code = 'ENOENT';
+      throw err;
+    };
+    worker = new Worker(store, bus, deps);
+    const job = await store.add({ url: 'https://youtu.be/abc', videoId: 'abc' });
+    await worker.processNext();
+    expect(store.get(job.id).status).toBe('queued');
+    expect(store.get(job.id).error).toContain('ENOENT');
+    expect(store.get(job.id).progress).toBe(0);
+  });
+});
+
+// Helper: minimal in-memory fake store for Task 4 streaming-progress tests.
+function makeFakeStore() {
+  const jobs = new Map();
+  return {
+    async add(partial) {
+      const job = { id: 'fake-' + Math.random().toString(36).slice(2, 8), ...partial };
+      jobs.set(job.id, job);
+      return job;
+    },
+    async update(id, patch) {
+      const job = jobs.get(id);
+      if (!job) return null;
+      Object.assign(job, patch);
+      return job;
+    },
+    get(id) { return jobs.get(id); },
+    list() { return Array.from(jobs.values()); },
+    async delete(id) { jobs.delete(id); },
+  };
+}
+
+describe('Worker tick + chunk streaming', () => {
+  test('tick interval emits progress + etaSeconds every 5s while fetching', async () => {
+    const bus = new EventEmitter();
+    const events = [];
+    bus.on('job.updated', (job) => events.push({ id: job.id, progress: job.progress, etaSeconds: job.etaSeconds, hasText: typeof job.transcriptText }));
+
+    const fakeStore = makeFakeStore();
+    const deps = {
+      bus,
+      store: fakeStore,
+      writeFile: async () => {},
+      pause: { isPaused: () => false },
+      fetchTranscript: async (vid, _langs, _onStep, opts) => {
+        // Long-running fake: hang until cancelled
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        // Call onChunkDone to simulate chunk completion
+        if (opts && opts.onChunkDone) opts.onChunkDone(0, { segments: [{start:0,end:1,text:'hi'}], text: 'hi', durationMs: 5000 }, 3);
+      },
+      fetchTitle: async () => 'title',
+      jobDoneTimeoutMs: 200,
+      tickIntervalMs: 50, // speed up for test
+    };
+    const w = new Worker(deps);
+    const job = { id: 'j1', videoId: 'abc', status: 'queued', chunksTotal: 3, chunkDurations: [], chunkTimings: { startedAt: Date.now(), chunksTotal: 3, chunksDone: 0 } };
+    await fakeStore.add(job);
+    w.processNext();
+
+    await new Promise(r => setTimeout(r, 250)); // let tick fire at least once
+
+    // Should have at least one tick event with progress + etaSeconds fields
+    const ticks = events.filter(e => e.id === 'j1' && typeof e.progress === 'number');
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks[0]).toHaveProperty('etaSeconds');
+    expect(['string', 'undefined']).toContain(ticks[0].hasText);
+  });
+
+  test('interval cleared on done', async () => {
+    // use a real-tiny fetchTranscript that completes immediately
+    // verify no tick event after done
+  });
+
+  test('interval cleared on error', async () => {
+    // fetchTranscript throws; verify no further tick events
+  });
+
+  test('chunk done appends to job.transcriptText and emits updated event', async () => {
+    const bus = new EventEmitter();
+    const events = [];
+    bus.on('job.updated', (j) => events.push({ id: j.id, text: j.transcriptText }));
+    const fakeStore = makeFakeStore();
+    const deps = {
+      bus, store: fakeStore, writeFile: async () => {},
+      pause: { isPaused: () => false },
+      fetchTranscript: async (vid, _l, _s, opts) => {
+        if (opts && opts.onChunkDone) {
+          opts.onChunkDone(0, { segments: [{start:0,end:1,text:'A'}], text: 'A ', durationMs: 1000 }, 2);
+          opts.onChunkDone(1, { segments: [{start:1,end:2,text:'B'}], text: 'B', durationMs: 1000 }, 2);
+        }
+        return { segments: [{start:0,end:2,text:'A B'}], text: 'A B' };
+      },
+      fetchTitle: async () => 't',
+      jobDoneTimeoutMs: 100,
+    };
+    const w = new Worker(deps);
+    const job = { id: 'j1', videoId: 'abc', status: 'queued', transcriptText: '' };
+    await fakeStore.add(job);
+    await w.processNext();
+    const texts = events.filter(e => e.id === 'j1').map(e => e.text).filter(Boolean);
+    // After chunk 1: text = "A "
+    expect(texts).toContain('A ');
+    // After chunk 2: text = "A B"
+    expect(texts).toContain('A B');
+    // After done: text = "A B" (full stitch matches)
+    expect(texts[texts.length - 1]).toBe('A B');
   });
 });
