@@ -743,17 +743,35 @@ body {
   font-weight: 500;
   color: var(--text);
 }
-.settings-form input, .settings-form select {
+.settings-form input, .settings-form select, .settings-form textarea {
   padding: 6px 8px;
   font-size: 13px;
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--surface);
   color: var(--text);
+  font-family: inherit;
 }
-.settings-form input:focus, .settings-form select:focus {
+.settings-form textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 180px;
+}
+.settings-form input:focus, .settings-form select:focus, .settings-form textarea:focus {
   outline: none;
   border-color: var(--primary);
+}
+.settings-form small {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.settings-form label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .settings-help {
   font-size: 12px;
@@ -761,6 +779,7 @@ body {
   margin: 8px 0 0;
 }
 .settings-help a { color: var(--primary); }
+
 .settings-source-wrap {
   display: flex;
   flex-direction: column;

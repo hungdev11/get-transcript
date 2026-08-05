@@ -40,20 +40,22 @@ function clearKey() {
 function getConfig() {
   const store = ls();
   const raw = store ? store.getItem(CFG_STORAGE) : null;
-  if (!raw) return { ...DEFAULT_CFG };
+  const base = { ...DEFAULT_CFG, customPrompt: '' };
+  if (!raw) return base;
   try {
-    return { ...DEFAULT_CFG, ...JSON.parse(raw) };
+    return { ...base, ...JSON.parse(raw) };
   } catch {
-    return { ...DEFAULT_CFG };
+    return base;
   }
 }
 
-// Only `model` and `defaultPrompt` are whitelisted. Anything else (notably an
+// Whitelisted: model, defaultPrompt, customPrompt. Anything else (notably an
 // apiKey) is dropped so the browser-side key never round-trips through config.
 function setConfig(patch) {
   const next = { ...getConfig() };
   if (patch && typeof patch.model === 'string') next.model = patch.model.trim();
   if (patch && typeof patch.defaultPrompt === 'string') next.defaultPrompt = patch.defaultPrompt.trim();
+  if (patch && typeof patch.customPrompt === 'string') next.customPrompt = patch.customPrompt;
   const store = ls();
   if (store) store.setItem(CFG_STORAGE, JSON.stringify(next));
   return next;
@@ -113,14 +115,21 @@ async function summarize({ promptContent, transcript }) {
     throw err;
   }
   const cfg = getConfig();
-  const augmented = withTimestampRule(promptContent);
+  // Custom prompt (nếu có) thắng prompt mặc định từ server.
+  const trimmedCustom = (cfg.customPrompt || '').trim();
+  const effectivePrompt = trimmedCustom || (promptContent || '').trim();
+  const augmented = withTimestampRule(effectivePrompt);
   const summary = await callGemini({
     apiKey: key,
     model: cfg.model,
     systemPrompt: augmented,
     userText: transcript,
   });
-  return { summary, model: cfg.model, promptName: cfg.defaultPrompt };
+  return {
+    summary,
+    model: cfg.model,
+    promptName: trimmedCustom ? '(custom)' : cfg.defaultPrompt,
+  };
 }
 
 const SUGGEST_PROMPT = `Đọc transcript và đề xuất 3 câu hỏi ngắn (< 12 từ/câu) về các điểm quan trọng nhất. Trả về JSON array.`;
