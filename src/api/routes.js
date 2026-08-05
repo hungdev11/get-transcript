@@ -6,7 +6,7 @@ const { segmentsToSrt } = require('../format/srt');
 const { computeStats } = require('./sse');
 const { listPrompts } = require('../summarize/prompts');
 
-function attachRoutes(app, { store, bus, worker, promptsDir, summarizeConfig, expand, getVideoMeta, getPlaylistItems }) {
+function attachRoutes(app, { store, bus, worker, promptsDir, expand, getVideoMeta, getPlaylistItems }) {
   // Submit URL
   app.post('/api/jobs', async (req, res) => {
     const { url, languages } = req.body || {};

@@ -7,18 +7,15 @@ const { JobStore } = require('../src/queue/store');
 const { SseBus } = require('../src/queue/sse-bus');
 const { Worker } = require('../src/queue/worker');
 const { attachRoutes } = require('../src/api/routes');
-const { SummarizeConfig } = require('../src/summarize/config');
 
 describe('API integration', () => {
-  let tmpDir, app, store, bus, worker, summarizeConfig;
+  let tmpDir, app, store, bus, worker;
 
   beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-'));
     store = new JobStore(path.join(tmpDir, 'jobs.json'));
     await store.init();
     bus = new SseBus();
-    summarizeConfig = new SummarizeConfig(path.join(tmpDir, 'config.json'));
-    await summarizeConfig.load();
 
     const deps = {
       expand: async ({ videoId }) => ({
@@ -38,7 +35,6 @@ describe('API integration', () => {
       bus,
       worker,
       promptsDir: path.join(__dirname, '..', 'prompts'),
-      summarizeConfig,
     });
   });
 
