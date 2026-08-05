@@ -869,6 +869,23 @@ body {
   color: #5d4200;
   margin: 8px 0;
 }
+.detail__banner {
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 3px;
+  margin: 8px 0;
+  font-weight: 500;
+}
+.detail__banner--summarizing {
+  background: #e0f2fe;
+  border-left: 3px solid #0284c7;
+  color: #075985;
+  animation: detail-banner-pulse 1.6s ease-in-out infinite;
+}
+@keyframes detail-banner-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
 .playlist-group__list {
   list-style: none;
   margin: 0;

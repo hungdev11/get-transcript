@@ -50,6 +50,17 @@ export function mountDetail() {
       (fullJob.playlistName ? ` · Playlist: ${fullJob.playlistName}` : '');
     root.appendChild(meta);
 
+    // Show a stable "Đang tóm tắt..." banner on every tab while a
+    // summarize call is in flight for this job. Driven off the store so
+    // it survives tab switches / re-renders.
+    const summarizingSelf = state.summarizingJobId === fullJob.id;
+    if (summarizingSelf) {
+      const banner = document.createElement('div');
+      banner.className = 'detail__banner detail__banner--summarizing';
+      banner.textContent = '⏳ Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)';
+      root.appendChild(banner);
+    }
+
     // Playlist roots have children — they represent a whole playlist, not a single
     // video, so detail panel shouldn't show "(trống)" transcript.
     const isPlaylistRoot = !fullJob.playlistJobId && state.jobs.size > 0 &&
@@ -159,11 +170,17 @@ export function mountDetail() {
       const wordCount = transcript.split(/\s+/).filter(Boolean).length;
       const tooShort = charCount < 500;
 
-      // Tóm tắt button
+      // Tóm tắt button — drives off store.summarizingJobId so the label
+      // remains "Đang tóm tắt..." even after the user switches tabs (the
+      // DOM is re-rendered each render(), so the original `btn` reference
+      // is gone, but the store value is not).
+      const isSummarizing = state.summarizingJobId === fullJob.id;
       const sumBtn = document.createElement('button');
       sumBtn.className = 'btn btn--primary';
-      sumBtn.textContent = fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt';
-      if (tooShort && !fullJob.summary) sumBtn.disabled = true;
+      sumBtn.textContent = isSummarizing
+        ? 'Đang tóm tắt...'
+        : (fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt');
+      sumBtn.disabled = isSummarizing || (tooShort && !fullJob.summary);
       sumBtn.addEventListener('click', () => doSummarize(sumBtn));
       actions.appendChild(sumBtn);
 
@@ -277,24 +294,9 @@ export function mountDetail() {
           alert(`Transcript quá ngắn (${charCount} ký tự, ~${wordCount} từ) — không cần tóm tắt.`);
           return;
         }
-        btn.disabled = true;
-        const orig = btn.textContent;
-        btn.textContent = 'Đang tóm tắt...';
-        // When the user switches tab mid-summarize, browsers throttle setTimeout
-        // but keep fetch + DOM alive. We piggyback on visibilitychange to
-        // (a) show a heads-up so the user knows it's still running, and
-        // (b) re-trigger the render when they come back so the UI snaps to state.
-        let tabHidden = false;
-        const onVis = () => {
-          if (document.visibilityState === 'hidden') {
-            tabHidden = true;
-            btn.textContent = 'Đang tóm tắt (tab ẩn)...';
-          } else if (tabHidden) {
-            btn.textContent = 'Đang tóm tắt...';
-            store.setState({});
-          }
-        };
-        document.addEventListener('visibilitychange', onVis);
+        // Mark in-flight in the store so the banner persists across tab switches.
+        // UI re-renders based on `state.summarizingJobId`, not local DOM state.
+        store.setSummarizing(fullJob.id);
         try {
           // Client-side summarize: fetch the chosen prompt template, then call Gemini.
           const cfg = readSummarizeCfg();
@@ -314,13 +316,11 @@ export function mountDetail() {
           fullJob.summarizedAt = Date.now();
           fullJob.summaryError = null;
           ui.get(fullJob.id).activeTab = 'summary';
-          store.setState({});
+          store.upsertJob(fullJob);
         } catch (err) {
           alert('Lỗi tóm tắt: ' + err.message);
-          btn.disabled = false;
-          btn.textContent = orig;
         } finally {
-          document.removeEventListener('visibilitychange', onVis);
+          store.setSummarizing(null);
         }
       }
     }
