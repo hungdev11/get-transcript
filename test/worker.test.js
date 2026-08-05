@@ -203,12 +203,67 @@ describe('Worker tick + chunk streaming', () => {
   });
 
   test('interval cleared on done', async () => {
-    // use a real-tiny fetchTranscript that completes immediately
-    // verify no tick event after done
+    const bus = new EventEmitter();
+    const events = [];
+    bus.on('job.updated', (job) => events.push({ id: job.id, progress: job.progress }));
+
+    const fakeStore = makeFakeStore();
+    const deps = {
+      bus, store: fakeStore, writeFile: async () => {},
+      pause: { isPaused: () => false },
+      fetchTranscript: async (vid, _l, _s, opts) => {
+        if (opts && opts.onChunkDone) {
+          opts.onChunkDone(0, { segments: [{start:0,end:1,text:'x'}], text: 'x', durationMs: 1000 }, 1);
+        }
+        return { segments: [{start:0,end:1,text:'x'}], text: 'x' };
+      },
+      fetchTitle: async () => 't',
+      jobDoneTimeoutMs: 100,
+      tickIntervalMs: 50,
+    };
+    const w = new Worker(deps);
+    const job = { id: 'j1', videoId: 'abc', status: 'queued' };
+    await fakeStore.add(job);
+    await w.processNext();
+
+    // Snapshot event count immediately after done, then wait for any
+    // leaked tick to fire and confirm no new progress < 100 events land.
+    const doneEvents = events.filter(e => e.id === 'j1' && e.progress === 100);
+    expect(doneEvents.length).toBeGreaterThan(0);
+    const countAfterDone = events.length;
+    await new Promise(r => setTimeout(r, 150));
+    const leakedTicks = events.slice(countAfterDone).filter(e => e.id === 'j1');
+    expect(leakedTicks).toEqual([]);
   });
 
   test('interval cleared on error', async () => {
-    // fetchTranscript throws; verify no further tick events
+    const bus = new EventEmitter();
+    const events = [];
+    bus.on('job.updated', (job) => events.push({ id: job.id, progress: job.progress, status: job.status }));
+
+    const fakeStore = makeFakeStore();
+    const deps = {
+      bus, store: fakeStore, writeFile: async () => {},
+      pause: { isPaused: () => false },
+      fetchTranscript: async () => {
+        throw new Error('transient fetch failure');
+      },
+      fetchTitle: async () => 't',
+      jobDoneTimeoutMs: 100,
+      tickIntervalMs: 50,
+    };
+    const w = new Worker(deps);
+    const job = { id: 'j1', videoId: 'abc', status: 'queued' };
+    await fakeStore.add(job);
+    await w.processNext();
+
+    // After error path, no further tick (progress < 100) events should fire.
+    const errorEvents = events.filter(e => e.id === 'j1' && e.status === 'error');
+    expect(errorEvents.length).toBeGreaterThan(0);
+    const countAfterError = events.length;
+    await new Promise(r => setTimeout(r, 150));
+    const leakedTicks = events.slice(countAfterError).filter(e => e.id === 'j1');
+    expect(leakedTicks).toEqual([]);
   });
 
   test('chunk done appends to job.transcriptText and emits updated event', async () => {

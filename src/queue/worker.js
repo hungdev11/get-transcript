@@ -169,7 +169,7 @@ class Worker {
       await this.sleep(1000 + Math.random() * 1000);
 
       // 4. Fetching (có thể retry 1 lần nếu block)
-      await this._transition(job, { status: 'fetching', progress: 30, step: '�ang chuẩn bị...' });
+      await this._transition(job, { status: 'fetching', progress: 30, step: 'Đang chuẩn bị...' });
       // Start progress tick interval BEFORE fetchTranscript so the UI sees
       // progress + ETA updates while chunks are being transcribed.
       this._startTick(job);
@@ -202,7 +202,7 @@ class Worker {
       } catch (err) {
         this._clearTick();
         const msg = err.message || String(err);
-        // Private video: xóa khỏi store luôn (không phải l�i user, không cần retry)
+        // Private video: xóa khỏi store luôn (không phải lỗi user, không cần retry)
         if (/private video|sign in if you/i.test(msg)) {
           await this.store.delete(job.id);
           this.bus.emit('job.deleted', { id: job.id });
