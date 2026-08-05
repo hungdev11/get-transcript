@@ -6,6 +6,8 @@ const {
   getConfig,
   setConfig,
   summarize,
+  generateSuggestedQuestions,
+  askQuestion,
 } = require('../public/js/summarize-client');
 
 beforeEach(() => {
@@ -143,5 +145,75 @@ describe('summarize()', () => {
     });
     await expect(summarize({ promptContent: 'p', transcript: 't' }))
       .rejects.toMatchObject({ code: 'SUMMARIZE_FAILED', status: 429 });
+  });
+});
+
+describe('generateSuggestedQuestions()', () => {
+  beforeEach(() => {
+    global.localStorage = {
+      _data: { geminiKey: 'AIza-test' },
+      getItem(k) { return this._data[k] ?? null; },
+      setItem(k, v) { this._data[k] = String(v); },
+    };
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '```json\n["Ý chính?", "Quan điểm trái chiều?", "Phần quan trọng nhất?"]\n```' }] } }],
+      }),
+    });
+  });
+
+  test('returns parsed array of 3 strings', async () => {
+    const qs = await generateSuggestedQuestions('transcript body');
+    expect(qs).toEqual(['Ý chính?', 'Quan điểm trái chiều?', 'Phần quan trọng nhất?']);
+  });
+
+  test('handles plain JSON without fences', async () => {
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: '["a","b","c"]' }] } }] }),
+    });
+    const qs = await generateSuggestedQuestions('x');
+    expect(qs).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('askQuestion()', () => {
+  beforeEach(() => {
+    global.localStorage = {
+      _data: { geminiKey: 'AIza-test' },
+      getItem(k) { return this._data[k] ?? null; },
+    };
+  });
+
+  test('sends transcript + summary + question as user text', async () => {
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Trả lời.' }] } }] }) };
+    };
+    const out = await askQuestion({
+      transcript: 'the transcript',
+      summary: 'the summary',
+      question: 'ý chính?',
+    });
+    expect(out.answer).toBe('Trả lời.');
+    const body = JSON.parse(captured.opts.body);
+    const text = body.contents[body.contents.length - 1].parts[0].text;
+    expect(text).toContain('the transcript');
+    expect(text).toContain('the summary');
+    expect(text).toContain('ý chính?');
+    expect(text).not.toContain('## Timestamp rule'); // Q&A never gets timestamp rule
+  });
+
+  test('appends turn to history and returns updated history', async () => {
+    global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'A1' }] } }] }) });
+    const history = [];
+    const out = await askQuestion({ transcript: 't', summary: 's', question: 'q1', history });
+    expect(out.history).toEqual([
+      { role: 'user', text: expect.stringContaining('q1') },
+      { role: 'model', text: 'A1' },
+    ]);
   });
 });

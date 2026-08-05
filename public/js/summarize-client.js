@@ -123,6 +123,54 @@ async function summarize({ promptContent, transcript }) {
   return { summary, model: cfg.model, promptName: cfg.defaultPrompt };
 }
 
+const SUGGEST_PROMPT = `Đọc transcript và đề xuất 3 câu hỏi ngắn (< 12 từ/câu) về các điểm quan trọng nhất. Trả về JSON array.`;
+
+const QA_SYSTEM_PROMPT = `Bạn là trợ lý trả lời câu hỏi về transcript sau. Trả lời ngắn gọn, tiếng Việt.`;
+
+async function generateSuggestedQuestions(transcript) {
+  const key = getKey();
+  if (!key) {
+    const err = new Error('Chưa có Gemini API key');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  const cfg = getConfig();
+  const text = await callGemini({
+    apiKey: key,
+    model: cfg.model,
+    systemPrompt: SUGGEST_PROMPT,
+    userText: transcript,
+  });
+  // Strip ```json fences
+  const cleaned = text.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+  const match = cleaned.match(/\[[\s\S]*\]/);
+  const json = match ? match[0] : cleaned;
+  const arr = JSON.parse(json);
+  if (!Array.isArray(arr)) throw new Error('Gemini không trả JSON array');
+  return arr.slice(0, 3).map(s => String(s).trim()).filter(Boolean);
+}
+
+async function askQuestion({ transcript, summary, question, history = [] }) {
+  const key = getKey();
+  if (!key) {
+    const err = new Error('Chưa có Gemini API key');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  const cfg = getConfig();
+  const userText = `${transcript}\n\n---\n\nTÓM TẮT:\n${summary}\n\n---\n\nCÂU HỎI:\n${question}`;
+  const newHistory = [...history, { role: 'user', text: userText }];
+  const answer = await callGemini({
+    apiKey: key,
+    model: cfg.model,
+    systemPrompt: QA_SYSTEM_PROMPT,
+    userText,
+    history: history, // do NOT include the just-pushed user turn — callGemini appends it
+  });
+  newHistory.push({ role: 'model', text: answer });
+  return { answer, history: newHistory };
+}
+
 module.exports = {
   withTimestampRule,
   getKey,
@@ -132,4 +180,6 @@ module.exports = {
   setConfig,
   callGemini,
   summarize,
+  generateSuggestedQuestions,
+  askQuestion,
 };
