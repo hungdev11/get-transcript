@@ -4,18 +4,116 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileP = promisify(execFile);
 const { runYtDlp } = require('./ytDlp');
+const { chunkPlan } = require('./chunkPlan');
 
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
 const WHISPER_MODEL = process.env.WHISPER_MODEL || 'base';
 const WHISPER_COMPUTE_TYPE = process.env.WHISPER_COMPUTE_TYPE || 'int8';
 const WHISPER_SCRIPT = path.join(__dirname, '..', '..', 'tools', 'whisper_transcribe.py');
 const AUDIO_DIR = path.join(process.cwd(), '.whisper_audio');
+const SUB_DIR = path.join(process.cwd(), '.yt_subs');
+
+// Threshold: only chunk when duration exceeds this. 60 minutes exactly stays single.
+const CHUNK_THRESHOLD_SEC = 60 * 60;
+
+// Parses two timestamp forms: HH:MM:SS.mmm  or  MM:SS.mmm
+function parseVttTime(s) {
+  const parts = s.split(':');
+  let h = 0, m = 0, sec = 0;
+  if (parts.length === 3) { [h, m, sec] = parts.map(parseFloat); }
+  else if (parts.length === 2) { [m, sec] = parts.map(parseFloat); }
+  else { sec = parseFloat(parts[0]); }
+  return h * 3600 + m * 60 + sec;
+}
+
+// Parse a WebVTT body into {segments, text}. Strips HTML/VTT karaoke tags
+// and collapses karaoke duplicates (yt-dlp emits many overlapping cues).
+function parseVtt(vtt) {
+  const lines = vtt.split(/\r?\n/);
+  const cues = [];
+  let i = 0;
+  // Skip header up to first blank line
+  while (i < lines.length && lines[i].trim() !== '') i++;
+  while (i < lines.length) {
+    while (i < lines.length && lines[i].trim() === '') i++;
+    if (i >= lines.length) break;
+    // Optional cue identifier line
+    if (!/-->/.test(lines[i])) i++;
+    if (i >= lines.length) break;
+    const m = lines[i].match(/(?:(\d{1,2}):)?(\d{2}):(\d{2}\.\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2}\.\d{3})/);
+    if (!m) { i++; continue; }
+    const start = parseVttTime(`${m[1] || ''}${m[2]}:${m[3]}`);
+    const end = parseVttTime(`${m[4] || ''}${m[5]}:${m[6]}`);
+    i++;
+    const textLines = [];
+    while (i < lines.length && lines[i].trim() !== '') {
+      let t = lines[i];
+      // Strip karaoke timing tags <00:00:01.000> and <c>...</c> and other VTT tags
+      t = t.replace(/<\d{1,2}:\d{2}:\d{2}\.\d{3}>/g, '');
+      t = t.replace(/<\/?[^>]+>/g, '');
+      // Strip HTML entities
+      t = t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+      textLines.push(t);
+      i++;
+    }
+    const text = textLines.join(' ').trim();
+    if (text) cues.push({ start, end, text });
+  }
+  // Deduplicate karaoke: if two consecutive cues have overlapping [start, end],
+  // keep the one with the longer text (the more complete one).
+  const deduped = [];
+  for (const c of cues) {
+    const last = deduped[deduped.length - 1];
+    if (last && c.start < last.end - 0.05) {
+      if (c.text.length > last.text.length) deduped[deduped.length - 1] = c;
+    } else {
+      deduped.push(c);
+    }
+  }
+  const segments = deduped.map(c => ({
+    start: c.start,
+    duration: Math.max(0, c.end - c.start),
+    text: c.text,
+  }));
+  const text = segments.map(s => s.text).join(' ').trim();
+  return { segments, text };
+}
+
+async function downloadSubtitles(videoId, language, onStep) {
+  if (onStep) onStep('Đang tải captions...');
+  await fs.mkdir(SUB_DIR, { recursive: true });
+  const outTemplate = path.join(SUB_DIR, `${videoId}.%(ext)s`);
+  // Try manual + auto-generated subs. --write-auto-sub is critical for
+  // videos that only have ASR (the user's case).
+  await runYtDlp([
+    '--no-playlist',
+    '--skip-download',
+    '--write-auto-sub',
+    '--write-sub',
+    '--sub-format', 'vtt',
+    '--sub-langs', language || 'en',
+    '--no-warnings',
+    '-o', outTemplate,
+    `https://www.youtube.com/watch?v=${videoId}`,
+  ]);
+  // Find the .vtt file for this video
+  const entries = await fs.readdir(SUB_DIR);
+  for (const entry of entries) {
+    if (entry.startsWith(videoId) && entry.endsWith('.vtt')) {
+      const vttPath = path.join(SUB_DIR, entry);
+      const vtt = await fs.readFile(vttPath, 'utf8');
+      // Clean up
+      try { await fs.unlink(vttPath); } catch {}
+      return parseVtt(vtt);
+    }
+  }
+  return null;
+}
 
 async function downloadAudio(videoId, onStep) {
   if (onStep) onStep('Đang tải audio...');
   await fs.mkdir(AUDIO_DIR, { recursive: true });
   const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
-  // Pick bestaudio; yt-dlp picks .m4a/.webm directly without ffmpeg postprocess.
   await runYtDlp([
     '--no-playlist',
     '-f', 'bestaudio/best',
@@ -23,7 +121,6 @@ async function downloadAudio(videoId, onStep) {
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
   ]);
-  // Find the actual file (extension is decided by yt-dlp)
   const entries = await fs.readdir(AUDIO_DIR);
   for (const entry of entries) {
     if (entry === `${videoId}.webm` || entry === `${videoId}.m4a` || entry === `${videoId}.mp4` || entry === `${videoId}.mp3`) {
@@ -33,41 +130,112 @@ async function downloadAudio(videoId, onStep) {
   throw new Error('No audio downloaded');
 }
 
-async function transcribe(audioPath, language, videoId, onStep) {
-  if (onStep) onStep('Đang phiên âm...');
-  const { stdout, stderr } = await execFileP(PYTHON_BIN, [
+async function transcribe(audioPath, language, videoId, onStep, clip) {
+  // clip is optional { startSec, endSec }. When set, only that window is transcribed.
+  if (onStep) onStep(clip ? `Đang phiên âm ${formatMmSs(clip.startSec)}-${formatMmSs(clip.endSec)}...` : 'Đang phiên âm (whisper)...');
+  const args = [
     WHISPER_SCRIPT,
     videoId,
     language || 'en',
     audioPath,
     WHISPER_MODEL,
     WHISPER_COMPUTE_TYPE,
-  ], { maxBuffer: 50 * 1024 * 1024 });
+  ];
+  if (clip) {
+    args.push('--start-sec', String(clip.startSec), '--end-sec', String(clip.endSec));
+  }
+  const { stdout } = await execFileP(PYTHON_BIN, args, { maxBuffer: 50 * 1024 * 1024 });
   const parsed = JSON.parse(stdout);
   if (!parsed.segments || parsed.segments.length === 0) {
-    throw new Error('No captions available');
+    throw new Error('No captions available (whisper produced no segments)');
   }
-  return parsed;
+  return { segments: parsed.segments, text: parsed.text };
+}
+
+// Probe audio duration via ffprobe. Returns seconds (float) or null if
+// ffprobe is missing / fails. Caller falls back to single transcribe on null.
+async function ffprobeDuration(audioPath) {
+  try {
+    const { stdout } = await execFileP('ffprobe', [
+      '-v', 'quiet',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      audioPath,
+    ]);
+    const v = parseFloat(stdout.trim());
+    return Number.isFinite(v) && v >= 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// Format seconds as "M:SS" or "H:MM:SS" for chunk progress messages.
+function formatMmSs(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${m}:${pad(ss)}`;
 }
 
 async function fetchTranscript(videoId, languages = ['en'], onStep) {
   const language = languages[0] || 'en';
+
+  // Step 1: try yt-dlp captions (fast, no audio download)
+  try {
+    const captionResult = await downloadSubtitles(videoId, language, onStep);
+    if (captionResult && captionResult.segments.length > 0) {
+      return captionResult;
+    }
+  } catch (err) {
+    // yt-dlp can fail (e.g. 429). Fall through to whisper.
+    console.warn(`fetchTranscript: caption path failed for ${videoId}:`, err.message);
+  }
+
+  // Step 2: fall back to audio + whisper
   const audioPath = await downloadAudio(videoId, onStep);
   try {
+    // Probe duration to decide single vs chunked. Falls back to single
+    // transcribe if ffprobe is missing or returns garbage.
+    if (onStep) onStep('Đang probe độ dài...');
+    const durationSec = await ffprobeDuration(audioPath);
+
+    if (durationSec !== null && durationSec > CHUNK_THRESHOLD_SEC) {
+      const chunks = chunkPlan(durationSec);
+      if (onStep) onStep(`Video dài ${formatMmSs(durationSec)} — chia ${chunks.length} đoạn 20 phút`);
+      const allSegments = [];
+      for (let i = 0; i < chunks.length; i++) {
+        const [startSec, endSec] = chunks[i];
+        const pct = Math.floor(((i + 1) / chunks.length) * 100);
+        if (onStep) onStep(`Đang phiên âm ${formatMmSs(startSec)}-${formatMmSs(endSec)} · chunk ${i + 1}/${chunks.length} · ${pct}%`);
+        const chunkResult = await transcribe(audioPath, language, videoId, null, { startSec, endSec });
+        allSegments.push(...chunkResult.segments);
+      }
+      if (allSegments.length === 0) {
+        throw new Error('No captions available (whisper produced no segments)');
+      }
+      const segments = allSegments.map(s => ({
+        start: s.start,
+        duration: Math.max(0, (s.end || s.start) - s.start),
+        text: s.text,
+      }));
+      const text = segments.map(s => s.text).join(' ').trim();
+      return { segments, text };
+    }
+
+    // Short video (or probe failed) — single transcribe, behavior unchanged.
     const result = await transcribe(audioPath, language, videoId, onStep);
     const segments = result.segments.map(s => ({
       start: s.start,
-      duration: Math.max(0, s.end - s.start),
+      duration: Math.max(0, (s.end || s.start) - s.start),
       text: s.text,
     }));
     const text = segments.map(s => s.text).join(' ').trim();
     return { segments, text };
   } finally {
-    // Always clean up audio file
-    try {
-      await fs.unlink(audioPath);
-    } catch {}
+    try { await fs.unlink(audioPath); } catch {}
   }
 }
 
-module.exports = { fetchTranscript };
+module.exports = { fetchTranscript, parseVtt, formatMmSs, ffprobeDuration, CHUNK_THRESHOLD_SEC };
