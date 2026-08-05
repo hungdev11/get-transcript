@@ -296,6 +296,22 @@ describe('API integration', () => {
     expect(res.body.suggestedQuestions).toEqual(['q1', 'q2', 'q3']);
   });
 
+  test('PATCH /api/jobs/:id accepts qaHistory and strips unknown fields', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const history = [
+      { role: 'user', text: 'Q1?', ts: 12345 },
+      { role: 'model', text: 'A1.', leaked: 'server-side' },
+      { role: 'hacker', text: 'should be dropped' },
+      { role: 'user', text: 42 },
+    ];
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({ qaHistory: history });
+    expect(res.status).toBe(200);
+    expect(res.body.qaHistory).toEqual([
+      { role: 'user', text: 'Q1?' },
+      { role: 'model', text: 'A1.' },
+    ]);
+  });
+
   test('POST /api/jobs/:id/summarize no longer exists (returns 404)', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).post(`/api/jobs/${created.body.id}/summarize`).send({});

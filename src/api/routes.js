@@ -142,6 +142,13 @@ function attachRoutes(app, { store, bus, worker, promptsDir, expand, getVideoMet
         .filter(Boolean)
         .slice(0, 5);
     }
+    if (Array.isArray(b.qaHistory)) {
+      // Cap entries at 50 to avoid pathological growth; keep role + text only.
+      patch.qaHistory = b.qaHistory
+        .filter(h => h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string')
+        .map(h => ({ role: h.role, text: h.text }))
+        .slice(-50);
+    }
     if (Object.keys(patch).length === 0) {
       return res.status(400).json({ error: 'Không có trường hợp lệ', code: 'INVALID_PATCH' });
     }
