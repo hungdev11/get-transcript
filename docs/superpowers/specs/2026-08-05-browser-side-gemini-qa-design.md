@@ -15,10 +15,15 @@ follow-up questions about a transcript.
 
 - No backend fallback to Gemini — when the user's IP is blocked by
   Google, the user is on their own (different network, VPN, etc.).
-- No persistent Q&A — the thread is in-memory; lost on page reload.
-- No custom-prompt textarea — replaced by a fixed menu of actions
-  (built-in prompt picker + suggested questions + "Hỏi thêm" textarea).
 - No timestamps in Q&A answers — only the main summary needs them.
+
+> **Revision (2026-08-05):** Two earlier non-goals were relaxed during
+> implementation. (a) The settings modal now includes a **custom-prompt
+> textarea** so users can override the built-in prompt without leaving
+> the app; `summarize()` uses it when non-empty, falling back to the
+> selected built-in prompt. (b) Q&A history **is persisted** to the
+> server via `PATCH /api/jobs/:id` with `qaHistory`, so it survives page
+> reloads. See "Open questions" below for the rationale.
 
 ## Architecture
 
@@ -241,3 +246,15 @@ view can seek the player and the downloaded .md stays portable.
 ## Open questions
 
 None at design-approval time.
+
+### Resolution log
+
+- **2026-08-05 — Q: Should we allow a custom-prompt textarea?** Initially
+  excluded as a non-goal ("replaced by a fixed menu of actions"). During
+  implementation the user found the menu too restrictive; reinstated as a
+  settings field. `summarize()` honors `cfg.customPrompt` when non-empty,
+  otherwise falls back to the selected built-in prompt. Decision: keep.
+- **2026-08-05 — Q: Should Q&A history persist across reloads?**
+  Initially excluded as a non-goal ("ephemeral, lost on reload"). The
+  qaThread component now persists via `PATCH /api/jobs/:id { qaHistory }`;
+  backend whitelist updated to accept this field. Decision: keep.
