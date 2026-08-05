@@ -182,24 +182,30 @@ function setConfig(patch) {
   return next;
 }
 
-async function callGemini({ apiKey, model, systemPrompt, userText, history = [] }) {
-  if (!apiKey) {
-    const err = new Error('Chưa có Gemini API key');
-    err.code = 'NO_API_KEY';
-    throw err;
-  }
-  if (!model) model = 'gemini-2.5-flash';
+// ----- Provider implementations -------------------------------------------------
+//
+// Each impl returns the raw response text (string). Errors are normalised into
+// the same shape the rest of the app already understands:
+//   { code: 'NO_API_KEY' }            — missing/empty apiKey (raised by withLLM)
+//   { code: 'INVALID_PROVIDER' }      — unknown providerId (raised by callLLM)
+//   { code: 'SUMMARIZE_FAILED', status, body }   — non-2xx from the provider
+//   { code: 'SUMMARIZE_EMPTY' }       — 2xx but no extractable text
+
+async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, history = [] }) {
+  if (!model) model = PROVIDERS.gemini.defaultModel;
+  const base = baseURL || PROVIDERS.gemini.defaultBaseURL;
 
   const contents = [];
   if (history.length) {
     for (const h of history) {
+      // Gemini uses 'model' as the assistant role — same as our storage.
       contents.push({ role: h.role, parts: [{ text: h.text }] });
     }
   }
   const composed = `${systemPrompt}\n\n---\n\n${userText}`;
   contents.push({ role: 'user', parts: [{ text: composed }] });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -221,34 +227,169 @@ async function callGemini({ apiKey, model, systemPrompt, userText, history = [] 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
   if (!text) {
-    const err = new Error('Gemini trả về response rỗng');
+    const err = new Error('LLM trả về response rỗng');
     err.code = 'SUMMARIZE_EMPTY';
     throw err;
   }
   return text;
 }
 
-async function summarize({ promptContent, transcript }) {
-  const key = getKey();
-  if (!key) {
-    const err = new Error('Chưa có Gemini API key');
+async function callAnthropicImpl({ apiKey, model, baseURL, systemPrompt, userText, history = [] }) {
+  const base = baseURL || PROVIDERS.anthropic.defaultBaseURL;
+  if (!model) model = PROVIDERS.anthropic.defaultModel;
+
+  const messages = [];
+  if (history.length) {
+    for (const h of history) {
+      const role = h.role === 'model' ? 'assistant' : 'user';
+      messages.push({ role, content: [{ type: 'text', text: h.text }] });
+    }
+  }
+  messages.push({ role: 'user', content: [{ type: 'text', text: userText }] });
+
+  const url = `${base}/v1/messages`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model,
+      system: systemPrompt,
+      messages,
+      max_tokens: 8192,
+      temperature: 0.4,
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    err.code = 'SUMMARIZE_FAILED';
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
+
+  const data = await res.json();
+  const text = data?.content?.filter(b => b.type === 'text').map(b => b.text || '').join('') || '';
+  if (!text) {
+    const err = new Error('LLM trả về response rỗng');
+    err.code = 'SUMMARIZE_EMPTY';
+    throw err;
+  }
+  return text;
+}
+
+async function callOpenAIImpl({ apiKey, model, baseURL, systemPrompt, userText, history = [] }) {
+  const base = baseURL || PROVIDERS.openai.defaultBaseURL;
+  if (!model) model = PROVIDERS.openai.defaultModel;
+
+  const messages = [{ role: 'system', content: systemPrompt }];
+  if (history.length) {
+    for (const h of history) {
+      const role = h.role === 'model' ? 'assistant' : 'user';
+      messages.push({ role, content: h.text });
+    }
+  }
+  messages.push({ role: 'user', content: userText });
+
+  const url = `${base}/v1/chat/completions`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: 0.4,
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    err.code = 'SUMMARIZE_FAILED';
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
+
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content || '';
+  if (!text) {
+    const err = new Error('LLM trả về response rỗng');
+    err.code = 'SUMMARIZE_EMPTY';
+    throw err;
+  }
+  return text;
+}
+
+// Single chokepoint for all 3 providers. Adding a fourth = one entry in
+// PROVIDERS + one branch here.
+async function callLLM({ apiKey, providerId, model, baseURL, systemPrompt, userText, history = [] }) {
+  if (!providerId || !PROVIDERS[providerId]) {
+    const err = new Error(`Unknown provider: ${providerId}`);
+    err.code = 'INVALID_PROVIDER';
+    throw err;
+  }
+  if (!apiKey) {
+    const err = new Error('Chưa có API key cho provider này');
     err.code = 'NO_API_KEY';
     throw err;
   }
+  const args = { apiKey, model, baseURL, systemPrompt, userText, history };
+  if (providerId === 'gemini') return callGeminiImpl(args);
+  if (providerId === 'anthropic') return callAnthropicImpl(args);
+  if (providerId === 'openai') return callOpenAIImpl(args);
+  // Defensive: PROVIDERS validation above should already have caught this.
+  const err = new Error(`Unknown provider: ${providerId}`);
+  err.code = 'INVALID_PROVIDER';
+  throw err;
+}
+
+// Centralised NO_API_KEY guard + provider/model plumbing. The 3 public callers
+// (summarize / generateSuggestedQuestions / askQuestion) go through here.
+async function withLLM({ systemPrompt, userText, history }) {
+  const cfg = getConfig();
+  const providerId = cfg.provider;
+  const apiKey = getKey(providerId);
+  if (!apiKey) {
+    const err = new Error('Chưa có API key cho provider này');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  return callLLM({
+    apiKey,
+    providerId,
+    model: cfg.customModel || cfg.model,
+    baseURL: cfg.baseURL,
+    systemPrompt,
+    userText,
+    history,
+  });
+}
+
+// ----- Public callers ----------------------------------------------------------
+
+async function summarize({ promptContent, transcript }) {
   const cfg = getConfig();
   // customPrompt (user textarea) wins over the server-supplied prompt template
   // when non-empty — gives the user full control without leaving the app.
   const basePrompt = (cfg.customPrompt || '').trim() || (promptContent || '').trim();
   const augmented = withTimestampRule(basePrompt);
-  const summary = await callGemini({
-    apiKey: key,
-    model: cfg.model,
+  const summary = await withLLM({
     systemPrompt: augmented,
     userText: transcript,
   });
   return {
     summary,
-    model: cfg.model,
+    model: cfg.customModel || cfg.model,
     promptName: (cfg.customPrompt || '').trim() ? '__custom__' : cfg.defaultPrompt,
   };
 }
@@ -258,16 +399,7 @@ const SUGGEST_PROMPT = `Đọc transcript và đề xuất 3 câu hỏi ngắn (
 const QA_SYSTEM_PROMPT = `Bạn là trợ lý trả lời câu hỏi về transcript sau. Trả lời ngắn gọn, tiếng Việt.`;
 
 async function generateSuggestedQuestions(transcript) {
-  const key = getKey();
-  if (!key) {
-    const err = new Error('Chưa có Gemini API key');
-    err.code = 'NO_API_KEY';
-    throw err;
-  }
-  const cfg = getConfig();
-  const text = await callGemini({
-    apiKey: key,
-    model: cfg.model,
+  const text = await withLLM({
     systemPrompt: SUGGEST_PROMPT,
     userText: transcript,
   });
@@ -276,26 +408,17 @@ async function generateSuggestedQuestions(transcript) {
   const match = cleaned.match(/\[[\s\S]*\]/);
   const json = match ? match[0] : cleaned;
   const arr = JSON.parse(json);
-  if (!Array.isArray(arr)) throw new Error('Gemini không trả JSON array');
+  if (!Array.isArray(arr)) throw new Error('LLM không trả JSON array');
   return arr.slice(0, 3).map(s => String(s).trim()).filter(Boolean);
 }
 
 async function askQuestion({ transcript, summary, question, history = [] }) {
-  const key = getKey();
-  if (!key) {
-    const err = new Error('Chưa có Gemini API key');
-    err.code = 'NO_API_KEY';
-    throw err;
-  }
-  const cfg = getConfig();
   const userText = `${transcript}\n\n---\n\nTÓM TẮT:\n${summary}\n\n---\n\nCÂU HỎI:\n${question}`;
   const newHistory = [...history, { role: 'user', text: userText }];
-  const answer = await callGemini({
-    apiKey: key,
-    model: cfg.model,
+  const answer = await withLLM({
     systemPrompt: QA_SYSTEM_PROMPT,
     userText,
-    history: history, // do NOT include the just-pushed user turn — callGemini appends it
+    history: history, // do NOT include the just-pushed user turn — withLLM appends it
   });
   newHistory.push({ role: 'model', text: answer });
   return { answer, history: newHistory };
@@ -310,7 +433,7 @@ export {
   clearKey,
   getConfig,
   setConfig,
-  callGemini,
+  callLLM,
   summarize,
   generateSuggestedQuestions,
   askQuestion,

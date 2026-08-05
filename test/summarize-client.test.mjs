@@ -5,6 +5,7 @@ import {
   clearKey,
   getConfig,
   setConfig,
+  callLLM,
   summarize,
   generateSuggestedQuestions,
   askQuestion,
@@ -230,5 +231,87 @@ describe('askQuestion()', () => {
       { role: 'user', text: expect.stringContaining('q1') },
       { role: 'model', text: 'A1' },
     ]);
+  });
+});
+
+describe('provider routing', () => {
+  let originalFetch;
+  beforeEach(() => {
+    global.localStorage = {
+      // AIza-test is just a placeholder for the network-shape tests below;
+      // we seed all 3 slots so `withLLM` finds a key regardless of provider.
+      _data: { llmKeys: JSON.stringify({ gemini: 'AIza-test', anthropic: 'AIza-test', openai: 'AIza-test' }) },
+      getItem(k) { return this._data[k] ?? null; },
+      setItem(k, v) { this._data[k] = String(v); },
+      removeItem(k) { delete this._data[k]; },
+      clear() { this._data = {}; },
+    };
+    originalFetch = global.fetch;
+  });
+  afterEach(() => { global.fetch = originalFetch; });
+
+  test('Anthropic: routes to api.anthropic.com with correct headers + body', async () => {
+    setConfig({ provider: 'anthropic', model: 'claude-haiku-4-5', customModel: '' });
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'ok' }] }) };
+    };
+    const out = await summarize({ promptContent: 'p', transcript: 't' });
+    expect(out.summary).toBe('ok');
+    expect(captured.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(captured.opts.headers['x-api-key']).toBe('AIza-test');
+    expect(captured.opts.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    expect(captured.opts.headers['anthropic-version']).toBe('2023-06-01');
+    const body = JSON.parse(captured.opts.body);
+    expect(body.system).toContain('p');
+    expect(body.model).toBe('claude-haiku-4-5');
+    expect(body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: expect.stringContaining('t') }] }]);
+  });
+
+  test('OpenAI: routes to api.openai.com with system message + Bearer auth', async () => {
+    setConfig({ provider: 'openai', model: 'gpt-4o-mini', customModel: '' });
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
+    };
+    const out = await summarize({ promptContent: 'p', transcript: 't' });
+    expect(out.summary).toBe('ok');
+    expect(captured.url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(captured.opts.headers['Authorization']).toBe('Bearer AIza-test');
+    const body = JSON.parse(captured.opts.body);
+    expect(body.messages[0]).toEqual({ role: 'system', content: expect.stringContaining('p') });
+    expect(body.messages[body.messages.length - 1]).toEqual({ role: 'user', content: expect.stringContaining('t') });
+    expect(body.model).toBe('gpt-4o-mini');
+  });
+
+  test('customModel in config overrides model dropdown', async () => {
+    setConfig({ provider: 'openai', model: 'gpt-4o-mini', customModel: 'gpt-4-turbo' });
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = opts;
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
+    };
+    await summarize({ promptContent: 'p', transcript: 't' });
+    expect(JSON.parse(captured.body).model).toBe('gpt-4-turbo');
+  });
+
+  test('baseURL override routes to a custom OpenAI-compatible endpoint', async () => {
+    setConfig({ provider: 'openai', model: 'llama3', baseURL: 'https://openrouter.ai/api' });
+    let captured;
+    global.fetch = async (url) => {
+      captured = url;
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
+    };
+    await summarize({ promptContent: 'p', transcript: 't' });
+    expect(captured).toBe('https://openrouter.ai/api/v1/chat/completions');
+  });
+
+  test('Anthropic 4xx returns SUMMARIZE_FAILED with status', async () => {
+    setConfig({ provider: 'anthropic', model: 'claude-haiku-4-5', customModel: '' });
+    global.fetch = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) });
+    await expect(summarize({ promptContent: 'p', transcript: 't' }))
+      .rejects.toMatchObject({ code: 'SUMMARIZE_FAILED', status: 401 });
   });
 });
