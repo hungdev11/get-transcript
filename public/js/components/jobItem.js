@@ -20,7 +20,7 @@ const STATUS_LABEL = {
   blocked: 'Bị chặn (đợi 30s)',
 };
 
-export function createJobItem(job, { selected, onClick, onDelete, onRetry }) {
+export function createJobItem(job, { selected, onClick, onDelete, onRetry, onReload }) {
   const li = document.createElement('li');
   li.className = 'job-item' + (selected ? ' job-item--selected' : '');
 
@@ -40,6 +40,22 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry }) {
   const actions = document.createElement('div');
   actions.className = 'job-item__actions';
 
+  // Reload: re-queue job để worker re-fetch transcript. Backend sẽ ghi đè file hiện tại.
+  // Hiện cho mọi status; backend từ chối (409) nếu đang expanding/waiting/fetching.
+  const reload = document.createElement('button');
+  reload.className = 'job-item__reload';
+  reload.textContent = '↻';
+  reload.title = 'Tải lại transcript';
+  // Disable khi đang active (worker sẽ 409 nếu click)
+  const isBusy = ['expanding', 'waiting', 'fetching', 'blocked'].includes(job.status);
+  reload.disabled = isBusy;
+  reload.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onReload) onReload(job.id);
+  });
+  actions.appendChild(reload);
+
+  // Retry (chỉ hiện khi error — cho khớp với tên gốc)
   if (job.status === 'error') {
     const retry = document.createElement('button');
     retry.className = 'job-item__retry';
@@ -58,9 +74,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry }) {
   del.title = 'Xóa khỏi hàng đợi';
   del.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (confirm(`Xóa "${job.title || job.url || job.id}" khỏi hàng đợi?`)) {
-      onDelete(job.id);
-    }
+    onDelete(job.id);
   });
   actions.appendChild(del);
 

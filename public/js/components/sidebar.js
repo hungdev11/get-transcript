@@ -1,6 +1,8 @@
 import { store } from '../store.js';
 import { api } from '../api.js';
 import { createJobItem } from './jobItem.js';
+import { createPlaylistGroup } from './playlistGroup.js';
+import { mountSettingsModal } from './settingsModal.js';
 
 export function mountSidebar() {
   const form = document.getElementById('input-form');
@@ -8,9 +10,18 @@ export function mountSidebar() {
   const list = document.getElementById('job-list');
   const banner = document.getElementById('block-banner');
   const resumeBtn = document.getElementById('resume-btn');
+  const clearAllBtn = document.getElementById('clear-all-btn');
+  const settingsBtn = document.getElementById('settings-btn');
   const statsEl = document.getElementById('stats');
   const totalBarEl = document.getElementById('total-progress-bar');
   const totalTextEl = document.getElementById('total-progress-text');
+
+  const settingsCtl = mountSettingsModal();
+  if (settingsBtn) {
+    settingsBtn.addEventListener('click', () => {
+      settingsCtl.open().catch(err => alert(err.message));
+    });
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -28,6 +39,19 @@ export function mountSidebar() {
     try { await api.resumeAll(); } catch (err) { alert(err.message); }
   });
 
+  if (clearAllBtn) {
+    clearAllBtn.addEventListener('click', async () => {
+      const total = store.state.stats?.total ?? 0;
+      if (total === 0) return;
+      if (!confirm(`Xóa tất cả ${total} job trong hàng đợi?\n(Các file transcript đã hoàn thành cũng sẽ bị xóa)`)) return;
+      try {
+        await api.clearAll();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  }
+
   // Header stats + total progress bar
   store.subscribe((state) => {
     if (statsEl) {
@@ -41,30 +65,58 @@ export function mountSidebar() {
       totalBarEl.style.width = `${pct}%`;
       totalTextEl.textContent = total > 0 ? `${done}/${total} (${pct}%)` : '—';
     }
+    // Disable clear-all when no jobs
+    if (clearAllBtn) {
+      clearAllBtn.disabled = (state.stats?.total ?? 0) === 0;
+    }
     // Banner
     banner.classList.toggle('hidden', !state.blocked);
   });
 
-  // Job list
+  // Job list — flat rows; playlist children get a thin label above them
   store.subscribe((state) => {
-    const jobs = Array.from(state.jobs.values())
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const prevScrollTop = list.scrollTop;
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 50;
 
     list.innerHTML = '';
-    for (const job of jobs) {
-      const item = createJobItem(job, {
-        selected: state.selectedId === job.id,
-        onClick: (id) => store.setSelectedId(id),
-        onDelete: async (id) => {
-          try { await api.deleteJob(id); } catch (err) { alert(err.message); }
-        },
-        onRetry: async (id) => {
-          try { await api.retryJob(id); } catch (err) { alert(err.message); }
-        },
-      });
-      list.appendChild(item);
+
+    const roots = store.getRoots()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    // DEBUG: surface state to DevTools so we can confirm grouping logic is running
+    console.log('[sidebar] roots:', roots.length, roots.map(r => ({
+      id: r.id, title: r.title, playlistName: r.playlistName,
+      children: store.getChildren(r.id).length,
+    })));
+
+    const helpers = {
+      api,
+      onClick: (id) => store.setSelectedId(id),
+      onDelete: async (id) => {
+        try { await api.deleteJob(id); } catch (err) { alert(err.message); }
+      },
+      onRetry: async (id) => {
+        try { await api.retryJob(id); } catch (err) { alert(err.message); }
+      },
+      onReload: async (id) => {
+        try { await api.retryJob(id); } catch (err) { alert(err.message); }
+      },
+    };
+
+    for (const root of roots) {
+      const children = store.getChildren(root.id);
+      if (children.length === 0) {
+        // Single video
+        const item = createJobItem(root, {
+          ...helpers,
+          selected: state.selectedId === root.id,
+        });
+        list.appendChild(item);
+      } else {
+        // Playlist group (expand/collapse)
+        const group = createPlaylistGroup(root, children, helpers);
+        list.appendChild(group);
+      }
     }
 
     if (nearBottom) list.scrollTop = list.scrollHeight;

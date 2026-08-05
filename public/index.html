@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>YouTube Transcript</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=10">
 </head>
 <body>
   <header class="header">
@@ -37,6 +37,8 @@
         <div class="progress-bar progress-bar--lg">
           <div class="progress-bar__fill" id="total-progress-bar" style="width: 0%"></div>
         </div>
+        <button class="clear-all-btn" id="clear-all-btn" title="Xóa tất cả job trong hàng đợi">🗑 Clear all</button>
+      <button class="settings-btn" id="settings-btn" title="Cấu hình Gemini API">⚙ Settings</button>
       </div>
       <ul class="job-list" id="job-list"></ul>
     </aside>
@@ -52,7 +54,8 @@
 
   <div class="toast hidden" id="toast"></div>
   <div class="modal hidden" id="preview-modal"></div>
+  <div class="modal hidden" id="settings-modal"></div>
 
-  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/main.js?v=11"></script>
 </body>
 </html>
