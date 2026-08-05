@@ -1,3 +1,5 @@
+import { PROVIDERS } from './providers.mjs';
+
 const TIMESTAMP_FOOTER = `## Timestamp rule
 Every claim, bullet, or evidence quote MUST include a timestamp link
 \`[mm:ss](t:N)\` (where N is seconds elapsed in the video) so the web
@@ -10,43 +12,6 @@ function withTimestampRule(promptText) {
   if (hasMmSs || hasTColon) return promptText;
   return `${promptText.trim()}\n\n${TIMESTAMP_FOOTER}\n`;
 }
-
-// Adding a provider is a single entry here — no registry, no dispatch table.
-const PROVIDERS = {
-  gemini: {
-    id: 'gemini',
-    label: 'Google Gemini',
-    defaultBaseURL: 'https://generativelanguage.googleapis.com',
-    defaultModel: 'gemini-2.5-flash',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
-    keyURL: 'https://aistudio.google.com/apikey',
-    keyPlaceholder: 'AIza…',
-    keyHint: 'Bắt đầu bằng AIza...',
-    keyPrefix: 'AIza',
-  },
-  anthropic: {
-    id: 'anthropic',
-    label: 'Anthropic (Claude)',
-    defaultBaseURL: 'https://api.anthropic.com',
-    defaultModel: 'claude-sonnet-4-5',
-    models: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
-    keyURL: 'https://console.anthropic.com/settings/keys',
-    keyPlaceholder: 'sk-ant-…',
-    keyHint: 'Bắt đầu bằng sk-ant-...',
-    keyPrefix: 'sk-ant-',
-  },
-  openai: {
-    id: 'openai',
-    label: 'OpenAI (hoặc tương thích)',
-    defaultBaseURL: 'https://api.openai.com',
-    defaultModel: 'gpt-4o-mini',
-    models: ['gpt-4o-mini', 'gpt-4o'],
-    keyURL: 'https://platform.openai.com/api-keys',
-    keyPlaceholder: 'sk-…',
-    keyHint: 'Bắt đầu bằng sk-...',
-    keyPrefix: 'sk-',
-  },
-};
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -191,6 +156,30 @@ function setConfig(patch) {
 //   { code: 'SUMMARIZE_FAILED', status, body }   — non-2xx from the provider
 //   { code: 'SUMMARIZE_EMPTY' }       — 2xx but no extractable text
 
+// Shared across all 3 provider impls + listModels + pingConfig. Pulls the most
+// useful error message out of a non-2xx Response, regardless of whether the
+// provider puts it at `body.error.message` (Gemini) or `body.message` (others).
+async function asError(res) {
+  let body = {};
+  try { body = await res.json(); } catch { /* non-JSON body — fall through */ }
+  const msg = body?.error?.message || body?.message || `HTTP ${res.status}`;
+  const err = new Error(msg);
+  err.status = res.status;
+  err.body = body;
+  return err;
+}
+
+// Anthropic requires these 3 headers for any browser-direct call (the third
+// one is the official CORS escape hatch). Centralised so listModels /
+// pingConfig / callAnthropicImpl stay in sync.
+function anthropicHeaders(apiKey) {
+  return {
+    'x-api-key': apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+}
+
 async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, history = [] }) {
   if (!model) model = PROVIDERS.gemini.defaultModel;
   const base = baseURL || PROVIDERS.gemini.defaultBaseURL;
@@ -216,11 +205,8 @@ async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, 
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    const err = await asError(res);
     err.code = 'SUMMARIZE_FAILED';
-    err.status = res.status;
-    err.body = body;
     throw err;
   }
 
@@ -252,9 +238,7 @@ async function callAnthropicImpl({ apiKey, model, baseURL, systemPrompt, userTex
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
+      ...anthropicHeaders(apiKey),
     },
     body: JSON.stringify({
       model,
@@ -266,11 +250,8 @@ async function callAnthropicImpl({ apiKey, model, baseURL, systemPrompt, userTex
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    const err = await asError(res);
     err.code = 'SUMMARIZE_FAILED';
-    err.status = res.status;
-    err.body = body;
     throw err;
   }
 
@@ -312,11 +293,8 @@ async function callOpenAIImpl({ apiKey, model, baseURL, systemPrompt, userText, 
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+    const err = await asError(res);
     err.code = 'SUMMARIZE_FAILED';
-    err.status = res.status;
-    err.body = body;
     throw err;
   }
 
