@@ -146,6 +146,61 @@ return { segments: allSegments, text };
 - VAD-based chunking (chia theo silence) — fancy, không cần.
 - Resume từ chunk giữa chừng khi fail — v2.
 
+## Coverage matrix — exhaustive enumeration
+
+| Video length | Has captions (manual OR auto-gen) | No captions | Pipeline path |
+|---|---|---|---|
+| 5 min (300s) | ✅ Step 1 captions → return | ✅ Step 2 single Whisper (≤ 60p) | Single Whisper |
+| 30 min (1800s) | ✅ Step 1 captions → return | ✅ Step 2 single Whisper (≤ 60p) | Single Whisper |
+| 60 min (3600s) | ✅ Step 1 captions → return | ✅ Step 2 single Whisper (= 60p, NOT > 60p) | Single Whisper |
+| 60 min + 1s (3601s) | ✅ Step 1 captions → return | ✅ Step 2 chunked (4 chunks: 20+20+20+1.001s) | Chunked Whisper |
+| 90 min (5400s) | ✅ Step 1 captions → return | ✅ Step 2 chunked (5 chunks: 20+20+20+20+20p) | Chunked Whisper |
+| 3h (10800s) | ✅ Step 1 captions → return | ✅ Step 2 chunked (9 chunks: 20×9) | Chunked Whisper |
+| 6h (21600s) | ✅ Step 1 captions → return | ✅ Step 2 chunked (18 chunks: 20×18) | Chunked Whisper |
+| 12h (43200s) | ✅ Step 1 captions → return | ✅ Step 2 chunked (36 chunks: 20×36) | Chunked Whisper |
+| partial sub (5p of 60p) | ⚠ keep partial, no Whisper fallback (out of scope) | n/a | yt-dlp captions only |
+
+### `chunkPlan(durationSec)` examples
+
+```js
+chunkPlan(1800)   // 30 min — function NOT called (threshold branch returns single)
+chunkPlan(3600)   // 60 min exact — function NOT called (NOT > 3600)
+chunkPlan(3601)   // 60m 1s — 4 chunks: [[0,1200],[1200,2400],[2400,3600],[3600,3601]]
+chunkPlan(5400)   // 90 min — 5 chunks: [..., [4800, 5400]]
+chunkPlan(10800)  // 3h — 9 chunks
+chunkPlan(21600)  // 6h — 18 chunks
+chunkPlan(43200)  // 12h — 36 chunks
+```
+
+### Pipeline path per case
+
+**Has captions** (any length):
+```
+fetchTranscript()
+  → Step 1: yt-dlp captions OK → return caption segments immediately
+```
+Whisper never invoked. UI shows `step: 'Đã có captions'` if you choose to surface.
+
+**No captions, ≤ 60 min** (any length ≤ 3600s):
+```
+fetchTranscript()
+  → Step 1: yt-dlp returns no .vtt (or empty) → fall through
+  → Step 2: downloadAudio + single transcribe → return
+```
+UI: `step: 'Đang phiên âm (whisper)...'`
+
+**No captions, > 60 min**:
+```
+fetchTranscript()
+  → Step 1: yt-dlp returns no .vtt → fall through
+  → Step 2: downloadAudio
+         → ffprobeDuration
+         → loop chunkPlan(durationSec)
+         → for each chunk: transcribe(clip_timestamps=[s,e])
+         → step: `Đang phiên âm ${fmtMmSs(s)}-${fmtMmSs(e)} · chunk ${i+1}/${N} · ${pct}%`
+         → stitch: append segments (timestamps already absolute)
+```
+
 ## Global Constraints
 
 - Threshold: `durationSec > 3600` (strict). Cố định.
