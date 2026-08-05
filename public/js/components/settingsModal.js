@@ -1,19 +1,47 @@
-import { setKey, getKey, setConfig, getConfig } from '../summarize-client.mjs';
+import { setKey, getKey, setConfig, getConfig, PROVIDERS, readKeys } from '../summarize-client.mjs';
 import { api } from '../api.js';
 
 /**
- * Settings modal: edit Gemini API key (localStorage only), model, and default
- * prompt file. Key is never sent to the server.
+ * Settings modal: provider + API key (localStorage only), model, baseURL,
+ * and default prompt. Switching provider re-renders the form so the key URL,
+ * model list, and placeholders update. Key is never sent to the server.
  */
+
+const CUSTOM_MODEL_SENTINEL = '__custom__';
 
 export function mountSettingsModal() {
   const modal = document.getElementById('settings-modal');
   if (!modal) return { open: async () => {} };
 
+  // All form rendering lives in here so we can re-render on provider/model
+  // change without losing the `onSaved`/`onCancel` callbacks.
   async function renderForm(form, onSaved, onCancel) {
     const prompts = await api.listPrompts();
     const cfg = getConfig();
-    const currentKey = getKey();
+    const keys = readKeys();
+    const providerId = PROVIDERS[cfg.provider] ? cfg.provider : 'gemini';
+    const preset = PROVIDERS[providerId];
+    const currentKey = getKey(providerId);
+    const hasKey = Boolean(currentKey);
+
+    const providerOptionsHtml = Object.values(PROVIDERS).map((p) => {
+      const sel = p.id === providerId ? 'selected' : '';
+      return `<option value="${escapeHtml(p.id)}" ${sel}>${escapeHtml(p.label)}</option>`;
+    }).join('');
+
+    const modelChoice = (cfg.model && !preset.models.includes(cfg.model))
+      ? CUSTOM_MODEL_SENTINEL
+      : (cfg.model || preset.defaultModel);
+    const isCustomModel = modelChoice === CUSTOM_MODEL_SENTINEL;
+    const customModelValue = isCustomModel
+      ? (cfg.model || '')
+      : (cfg.customModel || cfg.model || '');
+
+    const modelOptionsHtml = preset.models.map((m) => {
+      const sel = !isCustomModel && m === cfg.model ? 'selected' : '';
+      return `<option value="${escapeHtml(m)}" ${sel}>${escapeHtml(m)}</option>`;
+    }).join('');
+    const customSelected = isCustomModel ? 'selected' : '';
 
     const promptOptionsHtml = prompts.map(p => {
       return `<option value="${escapeHtml(p.name)}" ${cfg.defaultPrompt === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`;
@@ -24,19 +52,47 @@ export function mountSettingsModal() {
 
     form.innerHTML = `
       <label>
-        <span>Gemini API key</span>
-        <input type="password" name="geminiKey" autocomplete="off" placeholder="${currentKey ? '•••••• (đã lưu)' : 'AIza…'}" />
-        <small>Key chỉ lưu trong trình duyệt (localStorage). Không gửi lên server.</small>
-        ${currentKey ? '' : `
+        <span>
+          Provider
+          <span class="settings-badge ${hasKey ? 'settings-badge--active' : 'settings-badge--muted'}" id="provider-key-badge">
+            ${hasKey ? 'Đã có key' : 'Chưa có key'}
+          </span>
+        </span>
+        <select name="provider" id="settings-provider">
+          ${providerOptionsHtml}
+        </select>
+        <small>Mỗi provider có API key, model, baseURL riêng. Chuyển provider sẽ hiện các field tương ứng.</small>
+      </label>
+
+      <label>
+        <span>API key (${escapeHtml(preset.label)})</span>
+        <input type="password" name="apiKey" autocomplete="off" placeholder="${hasKey ? '•••••• (đã lưu)' : escapeHtml(preset.keyPlaceholder)}" />
+        <small>${escapeHtml(preset.keyHint)}. Key chỉ lưu trong trình duyệt (localStorage). Không gửi lên server.</small>
+        ${hasKey ? '' : `
         <div class="settings-get-key">
-          Chưa có key? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy API key miễn phí tại Google AI Studio →</a>
+          Chưa có key? <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">Lấy API key miễn phí tại ${escapeHtml(preset.label)} →</a>
         </div>
         `}
       </label>
 
       <label>
         <span>Model</span>
-        <input type="text" name="model" value="${escapeHtml(cfg.model)}" />
+        <select name="model" id="settings-model">
+          ${modelOptionsHtml}
+          <option value="${CUSTOM_MODEL_SENTINEL}" ${customSelected}>Khác (nhập tay)...</option>
+        </select>
+      </label>
+
+      <label id="settings-custom-model-wrap" style="${isCustomModel ? '' : 'display: none;'}">
+        <span>Tên model tuỳ chỉnh</span>
+        <input type="text" name="customModelInput" id="settings-custom-model-input" value="${escapeHtml(customModelValue)}" placeholder="vd: gpt-4-turbo, claude-3-5-sonnet-latest, gemini-1.5-pro" />
+        <small>Điền đúng model id mà provider của bạn hỗ trợ.</small>
+      </label>
+
+      <label>
+        <span>Base URL</span>
+        <input type="text" name="baseURL" value="${escapeHtml(cfg.baseURL || '')}" placeholder="${escapeHtml(preset.defaultBaseURL)}" />
+        <small>Dùng cho OpenAI-compatible (OpenRouter, Azure, Ollama...). Để trống = mặc định của provider.</small>
       </label>
 
       <label>
@@ -53,7 +109,7 @@ export function mountSettingsModal() {
             ${isCustom ? 'Đang dùng' : 'Bỏ qua'}
           </span>
         </span>
-        <textarea name="customPrompt" id="custom-prompt-textarea" rows="6" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho Gemini.">${escapeHtml(customPrompt)}</textarea>
+        <textarea name="customPrompt" id="custom-prompt-textarea" rows="6" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.">${escapeHtml(customPrompt)}</textarea>
         <small>Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn.</small>
       </label>
 
@@ -62,6 +118,31 @@ export function mountSettingsModal() {
         <button type="submit" class="btn btn--primary">Lưu</button>
       </div>
     `;
+
+    // Re-render on provider change so key URL, model list, placeholder update.
+    const providerSelect = form.querySelector('#settings-provider');
+    const modelSelect = form.querySelector('#settings-model');
+    const customWrap = form.querySelector('#settings-custom-model-wrap');
+
+    providerSelect.addEventListener('change', () => {
+      // Build a temporary cfg with the new provider so the next render's
+      // model dropdown shows the new provider's models + a sentinel default.
+      const newProviderId = providerSelect.value;
+      const newPreset = PROVIDERS[newProviderId];
+      if (!newPreset) return;
+      setConfig({ provider: newProviderId });
+      renderForm(form, onSaved, onCancel);
+    });
+
+    // Toggle the custom-model text input without a full re-render — typing
+    // shouldn't lose focus.
+    modelSelect.addEventListener('change', () => {
+      if (modelSelect.value === CUSTOM_MODEL_SENTINEL) {
+        customWrap.style.display = '';
+      } else {
+        customWrap.style.display = 'none';
+      }
+    });
 
     // Live-toggle badge as the user types so they know whether the textarea
     // is currently in effect.
@@ -80,14 +161,28 @@ export function mountSettingsModal() {
     form.onsubmit = (e) => {
       e.preventDefault();
       const data = new FormData(form);
-      const newKey = data.get('geminiKey');
-      if (typeof newKey === 'string' && newKey.trim()) setKey(newKey.trim());
+      const newProvider = String(data.get('provider') || 'gemini');
+      const modelChoice = String(data.get('model') || '');
+      let newModel = modelChoice;
+      let newCustomModel = '';
+      if (modelChoice === CUSTOM_MODEL_SENTINEL) {
+        newModel = String(data.get('customModelInput') || '').trim();
+        newCustomModel = newModel;
+      } else {
+        newCustomModel = '';
+      }
+      const newBaseURL = String(data.get('baseURL') || '').trim();
+      const newKey = String(data.get('apiKey') || '').trim();
 
       setConfig({
-        model: String(data.get('model') || '').trim(),
+        provider: newProvider,
+        model: newModel,
+        baseURL: newBaseURL,
+        customModel: newCustomModel,
         defaultPrompt: String(data.get('defaultPrompt') || ''),
         customPrompt: String(data.get('customPrompt') || ''),
       });
+      if (newKey) setKey(newKey);
       if (onSaved) onSaved();
     };
   }
@@ -105,12 +200,12 @@ export function mountSettingsModal() {
       content.appendChild(close);
 
       const h2 = document.createElement('h2');
-      h2.textContent = '⚙ Cấu hình tóm tắt (Gemini)';
+      h2.textContent = '⚙ Cấu hình tóm tắt';
       content.appendChild(h2);
 
       const help = document.createElement('p');
       help.className = 'settings-help';
-      help.innerHTML = `Lấu API key miễn phí tại: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>`;
+      help.textContent = 'Mẹo: lấy API key miễn phí cho provider bạn chọn. FAQ có hướng dẫn từng loại.';
       content.appendChild(help);
 
       const faqLink = document.createElement('p');
