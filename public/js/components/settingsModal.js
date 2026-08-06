@@ -62,6 +62,10 @@ function buildModal(modal) {
   // Module-scoped so Cancel + re-Retry share the same controller across
   // re-renders and tab switches.
   let pingController = null;
+  // Single mutable reference for the shell-level feedback panel. Created
+  // by renderShell, read by handleSave. Using a const wrapper so handleSave
+  // sees the latest assignment without a separate setter function.
+  const feedbackHolder = { el: null };
   // Last-active tab. Survives modal close/reopen so users return where they
   // left off. Default to AI tab on first ever open.
   let activeTab = 'ai';
@@ -131,6 +135,18 @@ function buildModal(modal) {
       tabBar.appendChild(tab);
     }
     shell.appendChild(tabBar);
+
+    // Shell-level feedback panel — lives ABOVE the tab body so errors and
+    // ping status are visible regardless of which tab is active. The
+    // AI form still has its own #settings-ping-result for in-form context,
+    // but anything modal-wide (validation rejection on the Prompt tab,
+    // ping failure) goes here.
+    const feedbackEl = document.createElement('div');
+    feedbackEl.className = 'settings-feedback';
+    feedbackEl.id = 'settings-feedback';
+    feedbackEl.hidden = true;
+    shell.appendChild(feedbackEl);
+    feedbackHolder.el = feedbackEl;
 
     const tabBody = document.createElement('div');
     tabBody.className = 'settings-tab-body';
@@ -675,6 +691,19 @@ function buildModal(modal) {
       const hint = (oldProvider !== newProvider && otherSavedKeys.length)
         ? `<br><small>Bạn đã có key cho ${otherSavedKeys.join(', ')} — key này không dùng được cho ${escapeHtml(preset.label)}. Lấy key mới tại <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">${escapeHtml(preset.label)}</a>.</small>`
         : '';
+      // Surface in the SHELL feedback panel so the error is visible
+      // regardless of which tab is active. Without this, users on the
+      // Prompt tab would see "nothing happens" because the AI form's
+      // in-tab ping panel is invisible from Prompt.
+      if (feedbackHolder.el) {
+        feedbackHolder.el.hidden = false;
+        feedbackHolder.el.innerHTML = `
+          <div class="settings-ping-result__error">
+            ❌ Thiếu API key cho ${escapeHtml(preset.label)}. Dán key vào ô phía trên (tab AI) trước khi lưu.${hint}
+          </div>`;
+      }
+      // Also surface in the AI tab's own panel for users who happen to be
+      // looking at it (no-op if AI form is hidden).
       pingPanel.hidden = false;
       pingPanel.innerHTML = `
         <div class="settings-ping-result__error">
@@ -688,13 +717,18 @@ function buildModal(modal) {
     if (cleanedNewKey) {
       const expectedPrefix = preset?.keyPrefix;
       if (expectedPrefix && !cleanedNewKey.startsWith(expectedPrefix)) {
-        pingPanel.hidden = false;
-        pingPanel.innerHTML = `
+        const warnHtml = `
           <div class="settings-ping-result__warn">
             ⚠ Key <code>${escapeHtml(cleanedNewKey.slice(0, 8))}…</code> không bắt đầu bằng
             <code>${escapeHtml(expectedPrefix)}</code> — đây là key của ${escapeHtml(preset.label)} chứ?
             Vẫn lưu và thử ping...
           </div>`;
+        pingPanel.hidden = false;
+        pingPanel.innerHTML = warnHtml;
+        if (feedbackHolder.el) {
+          feedbackHolder.el.hidden = false;
+          feedbackHolder.el.innerHTML = warnHtml;
+        }
       }
     }
 
@@ -723,6 +757,12 @@ function buildModal(modal) {
     const timer = setTimeout(() => controller.abort(new Error('timeout')), PING_TIMEOUT_MS);
     pingPanel.hidden = false;
     pingPanel.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
+    // Same loading state in the shell panel so Prompt-tab users see
+    // something is happening (otherwise they see a disabled button + nothing).
+    if (feedbackHolder.el) {
+      feedbackHolder.el.hidden = false;
+      feedbackHolder.el.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
+    }
 
     const result = await pingConfig({
       providerId: newProvider,
@@ -735,6 +775,7 @@ function buildModal(modal) {
 
     if (result.ok) {
       pingPanel.hidden = true;
+      if (feedbackHolder.el) feedbackHolder.el.hidden = true;
       showToast(`Cấu hình OK (~${result.latencyMs}ms)`, 'success');
       const cached = modelCache.get(newProvider);
       if (cached && cached.baseURL !== (newBaseURL || '')) {
@@ -758,6 +799,17 @@ function buildModal(modal) {
       </div>
       <button type="button" class="btn" id="settings-ping-retry">🔄 Thử lại</button>
     `;
+    // Mirror to shell panel so Prompt-tab users see the error + retry button.
+    if (feedbackHolder.el) {
+      feedbackHolder.el.innerHTML = `
+        <div class="settings-ping-result__error">
+          ❌ Ping thất bại${errStatus}: ${escapeHtml(errMsg)}
+        </div>
+        <button type="button" class="btn" id="settings-feedback-retry">🔄 Thử lại</button>
+      `;
+      const fbRetry = feedbackHolder.el.querySelector('#settings-feedback-retry');
+      if (fbRetry) fbRetry.addEventListener('click', () => { handleSave(); });
+    }
     const retryBtn = aiForm.querySelector('#settings-ping-retry');
     if (retryBtn) {
       retryBtn.addEventListener('click', () => {
