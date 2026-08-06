@@ -52,7 +52,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
   reload.disabled = isBusy;
   reload.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (onReload) onReload(job.id);
+    if (onReload) onReload(job.id, reload);
   });
   actions.appendChild(reload);
 
@@ -64,7 +64,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     retry.title = 'Retry';
     retry.addEventListener('click', (e) => {
       e.stopPropagation();
-      onRetry(job.id);
+      onRetry(job.id, retry);
     });
     actions.appendChild(retry);
   }
@@ -75,7 +75,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
   del.title = 'Xóa khỏi hàng đợi';
   del.addEventListener('click', (e) => {
     e.stopPropagation();
-    onDelete(job.id);
+    onDelete(job.id, del);
   });
   actions.appendChild(del);
 
