@@ -44,7 +44,17 @@ export function mountSidebar() {
       await api.submitJob(url);
       input.value = '';
     } catch (err) {
-      alert(err.message);
+      const code = err.code || (err.body && err.body.code);
+      if (code === 'JOB_LIMIT_REACHED') {
+        const limit = (err.body && err.body.limit) || 150;
+        alert(
+          `Đã đạt giới hạn ${limit} video.\n\n` +
+          'Hãy xóa video cũ để thêm mới.\n' +
+          'Bấm "Xóa tất cả" bên sidebar để xóa hết, hoặc xóa từng video qua biểu tượng 🗑.'
+        );
+      } else {
+        alert(err.message);
+      }
     } finally {
       hideOverlay();
     }
@@ -126,10 +136,18 @@ export function mountSidebar() {
 
     const helpers = {
       api,
+      store,
       onClick: (id) => store.setSelectedId(id),
       onDelete: async (id, btn) => {
         await withButtonLoading(btn, async () => {
-          try { await api.deleteJob(id); } catch (err) { alert(err.message); }
+          try {
+            await api.deleteJob(id);
+            // Server deleted the job + its per-job .txt. Drop the IDB row
+            // so a reload doesn't merge stale fields back into the now-empty
+            // server snapshot (which would make the delete look like it
+            // didn't take).
+            store.removeJobCache(id);
+          } catch (err) { alert(err.message); }
         });
       },
       onRetry: async (id, btn) => {

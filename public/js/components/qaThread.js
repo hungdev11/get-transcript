@@ -86,6 +86,9 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
         try {
           const qs = await sc.generateSuggestedQuestions({ summary });
           qnaSuggestions.set(job.id, qs);
+          // Persist to the server (source of truth). Store awaits
+          // api.patchJob and throws on error.
+          await store.saveSuggestedLocal(job.id, qs);
           job.suggestedQuestions = qs;
           renderSuggestions(qs);
           if (onQuestionsUpdated) onQuestionsUpdated(qs);
@@ -232,10 +235,9 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       askInput.value = '';
       job.qaHistory = newHistory;
       renderThread();
-      // Persist chat history locally (IDB). The server PATCH is a stub for
-      // this field — fire-and-forget so legacy logs still see the write.
-      store.saveQaLocal(job.id, newHistory);
-      api.patchJob(job.id, { qaHistory: '[local-only]' }).catch(() => {});
+      // Persist chat history to the server (source of truth). Store awaits
+      // api.patchJob and throws on error.
+      await store.saveQaLocal(job.id, newHistory);
     } catch (err) {
       const code = err.code || (err.body && err.body.code);
       if (code === 'NO_API_KEY') {

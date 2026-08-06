@@ -1,3 +1,5 @@
+import { api } from './api.js';
+
 class Store {
   constructor() {
     this.state = {
@@ -30,11 +32,10 @@ class Store {
 
   upsertJob(job) {
     // Merge new fields onto the existing record instead of replacing.
-    // The server's snapshot doesn't include client-owned fields (summary,
-    // qaHistory, suggestedQuestions) — those live in IndexedDB. Without
-    // merging, every SSE 'snapshot' / 'job.updated' wiped the locally
-    // cached summary back to null, breaking the "Tóm tắt vẫn còn sau
-    // reload" promise.
+    // SSE snapshot now carries summary / qaHistory / suggestedQuestions from
+    // the server (per-job .txt) — those are merged in too. The previous
+    // IDB-only approach was replaced because the server is now the source of
+    // truth; the in-memory record mirrors it.
     const existing = this.state.jobs.get(job.id);
     if (existing) {
       this.state.jobs.set(job.id, { ...existing, ...job });
@@ -79,46 +80,51 @@ class Store {
       .sort((a, b) => (a.playlistOrder || 0) - (b.playlistOrder || 0));
   }
 
-  // ---- Local-first persistence ----------------------------------------------
-  // Summary + qaHistory + suggestedQuestions live in the user's IndexedDB, not
-  // on the server. The methods below write to IDB and patch the in-memory
-  // job record so subscribers re-render. Errors are swallowed and logged —
-  // persistence failure must not break the UI.
+  // ---- Server-as-truth persistence ----------------------------------------
+  // The server is the source of truth for summary + qaHistory +
+  // suggestedQuestions (per-job .txt under data/summaries/). IndexedDB is
+  // kept as a write-through cache so the UI can paint quickly on cold start
+  // before SSE fires the canonical snapshot. The methods below:
+  //   1. await api.patchJob (throws on server error)
+  //   2. merge the server's response into the in-memory job
+  //   3. fire-and-forget an IDB write so cold-start paint stays useful even
+  //      if the server is briefly unreachable
+  //
+  // Errors from the server are re-thrown so callers can surface them (e.g.
+  // the JOB_LIMIT_REACHED banner on submit). IDB write failures are
+  // swallowed and logged — cache failure must not break the UI.
 
   async saveSummaryLocal(id, fields) {
-    try {
-      const mod = await import('./db.mjs');
-      const merged = await mod.patchJobSummary(id, fields);
-      const j = this.state.jobs.get(id);
-      if (j) Object.assign(j, merged);
-      this._emit();
-    } catch (err) {
-      console.warn('Local saveSummary failed:', err.message);
-    }
+    // Server is the source of truth. If it rejects (e.g. SUMMARY_TOO_LARGE,
+    // INVALID_PATCH), surface the error to the caller.
+    const res = await api.patchJob(id, fields);
+    const j = this.state.jobs.get(id);
+    if (j && res) Object.assign(j, res);
+    this._emit();
+    // Best-effort IDB cache write — don't await, don't throw.
+    import('./db.mjs').then((mod) => mod.patchJobSummary(id, fields)).catch((err) => {
+      console.warn('IDB cache write failed:', err.message);
+    });
   }
 
   async saveQaLocal(id, qaHistory) {
-    try {
-      const mod = await import('./db.mjs');
-      const merged = await mod.patchJobQa(id, { qaHistory });
-      const j = this.state.jobs.get(id);
-      if (j) Object.assign(j, merged);
-      this._emit();
-    } catch (err) {
-      console.warn('Local saveQa failed:', err.message);
-    }
+    const res = await api.patchJob(id, { qaHistory });
+    const j = this.state.jobs.get(id);
+    if (j && res) Object.assign(j, res);
+    this._emit();
+    import('./db.mjs').then((mod) => mod.patchJobQa(id, { qaHistory })).catch((err) => {
+      console.warn('IDB cache write failed:', err.message);
+    });
   }
 
   async saveSuggestedLocal(id, suggestedQuestions) {
-    try {
-      const mod = await import('./db.mjs');
-      const merged = await mod.patchJobSuggested(id, { suggestedQuestions });
-      const j = this.state.jobs.get(id);
-      if (j) Object.assign(j, merged);
-      this._emit();
-    } catch (err) {
-      console.warn('Local saveSuggested failed:', err.message);
-    }
+    const res = await api.patchJob(id, { suggestedQuestions });
+    const j = this.state.jobs.get(id);
+    if (j && res) Object.assign(j, res);
+    this._emit();
+    import('./db.mjs').then((mod) => mod.patchJobSuggested(id, { suggestedQuestions })).catch((err) => {
+      console.warn('IDB cache write failed:', err.message);
+    });
   }
 
   // Clear all client-owned cached fields for a job — used when re-summarizing
@@ -126,37 +132,61 @@ class Store {
   // summary and would be misleading if kept. Also wipes the IndexedDB row
   // for the same reason so reload doesn't show stale answers.
   async clearClientCache(id) {
-    const fields = ['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'summaryError', 'qaHistory', 'suggestedQuestions'];
+    // Server-side: explicitly null each summary-related section so the
+    // per-job .txt file is wiped clean (server-side semantics: null = clear).
+    // If the server delete leaves the file fully empty, the SummaryStore
+    // deletes the .txt entirely.
+    const fields = { summary: null, summaryModel: null, summaryPrompt: null, summarizedAt: null, qaHistory: null, suggestedQuestions: null };
+    try {
+      await api.patchJob(id, fields);
+    } catch (err) {
+      // Re-throw so callers can react. Clearing the cache must not silently fail.
+      throw err;
+    }
     const j = this.state.jobs.get(id);
     if (j) {
-      for (const k of fields) delete j[k];
-    }
-    try {
-      const mod = await import('./db.mjs');
-      // Re-write the record with only the still-relevant fields so IDB
-      // doesn't keep a stale summary around. Use a single transaction so
-      // the get + put are atomic — otherwise another tab could write
-      // between our get and our put and clobber the cleaned fields.
-      const result = await mod.cleanJob(id, fields);
-      if (result) {
-        // Nothing to do — the in-memory job already lost the fields.
+      for (const k of ['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'summaryError', 'qaHistory', 'suggestedQuestions']) {
+        delete j[k];
       }
-    } catch (err) {
-      console.warn('Local clearCache failed:', err.message);
     }
+    // Wipe IDB row entirely — cleaner than field-by-field delete, and
+    // avoids holding a stale partial record if the user navigates away
+    // mid-clear.
+    import('./db.mjs').then((mod) => mod.deleteJob(id)).catch((err) => {
+      console.warn('IDB cache clear failed:', err.message);
+    });
     this._emit();
   }
 
-  /** Bootstrap: load any locally-cached summary/qa/suggested jobs into memory.
+  /**
+   * Drop the IDB cache row for a deleted job.
    *
-   *  Returns the count of jobs enriched. Failures are surfaced (not silently
-   *  swallowed) because the detail panel's on-demand IDB fallback uses the
-   *  same `db.mjs` instance — if this throws, that fallback also fails and
-   *  the user sees an empty summary tab. We log loudly so the developer (and
-   *  the user inspecting DevTools) knows to dig in. One retry covers the
-   *  common "blocked by another tab opening the same DB" case; the second
-   *  attempt usually resolves within milliseconds after the other tab
-   *  settles the version-mismatch transaction. */
+   * When the user deletes a video on the server, the server's jobs.json and
+   * per-job .txt are both gone — but the IDB row would still hold the
+   * last-known summary / qaHistory / suggestedQuestions. On next reload,
+   * loadLocalCache() would merge those stale fields back into the freshly
+   * loaded (empty) server snapshot, making the deletion look like it didn't
+   * take. Deleting the IDB row on the same delete tick closes that gap.
+   */
+  async removeJobCache(id) {
+    try {
+      const mod = await import('./db.mjs');
+      await mod.deleteJob(id);
+    } catch (err) {
+      // Best-effort — cache miss on next reload will just skip the IDB row.
+      console.warn('IDB cache delete failed:', err.message);
+    }
+  }
+
+  /** Bootstrap: merge any locally-cached summary/qa/suggested jobs into memory.
+   *
+   *  Returns the count of jobs enriched. The server is the source of truth,
+   *  but `api.listJobs()` already returns server-side summary / qaHistory /
+   *  suggestedQuestions — so IDB is only useful as a fallback for fields
+   *  that aren't yet on the server (e.g. an in-flight summarize that
+   *  committed to IDB but the server PATCH hadn't returned when the page
+   *  reloaded). We only copy fields that are missing in-memory, never
+   *  overwrite canonical server data with stale cache values. */
   async loadLocalCache() {
     let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -167,13 +197,17 @@ class Store {
         for (const j of jobs) {
           const existing = this.state.jobs.get(j.id);
           if (!existing) {
-            // Pure local cache — no server job. Skip; we only enrich existing
-            // server-known jobs so the sidebar doesn't show ghost rows.
+            // Pure local cache — no server job (deleted, switched browser).
+            // Skip; we only enrich existing server-known jobs so the sidebar
+            // doesn't show ghost rows.
             continue;
           }
-          // Merge only the locally-owned fields. Never overwrite URL/status/etc.
+          // Only fill in fields the in-memory copy is missing. The server
+          // snapshot from listJobs() may have already populated everything;
+          // we don't want to clobber canonical data with stale IDB copies
+          // (e.g. an old summary from before the user re-summarized).
           for (const k of ['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'summaryError', 'qaHistory', 'suggestedQuestions']) {
-            if (j[k] !== undefined) existing[k] = j[k];
+            if (j[k] !== undefined && existing[k] === undefined) existing[k] = j[k];
           }
           enriched += 1;
         }

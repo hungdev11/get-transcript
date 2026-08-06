@@ -53,8 +53,13 @@ export function createPlaylistGroup(root, children, helpers) {
     await withButtonLoading(delBtn, async () => {
       try {
         await helpers.api.deleteJob(root.id);
+        // Drop IDB rows for root + every child so a reload doesn't merge
+        // stale summary/qa/suggested fields back into the now-empty server
+        // snapshot.
+        helpers.store.removeJobCache(root.id);
         for (const child of children) {
           try { await helpers.api.deleteJob(child.id); } catch {}
+          helpers.store.removeJobCache(child.id);
         }
       } catch (err) {
         alert(err.message);

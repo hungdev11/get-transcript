@@ -144,51 +144,17 @@ export function mountDetail() {
       return;
     }
 
-    // Lazily load full transcript if missing. Merge instead of replace, and
-    // explicitly DROP the server's client-owned fields (summary, qaHistory,
-    // suggestedQuestions, ...) from the merge so the IDB-enriched copy is
-    // preserved. The server's `/api/jobs/:id` returns these as `null` because
-    // they're now client-owned; without the filter, picking the only done job
-    // on reload would wipe the locally cached summary back to empty.
-    //
-    // Fall back to IndexedDB for any client-owned fields that didn't make it
-    // into the in-memory job (e.g. when `loadLocalCache` failed at startup
-    // because of an IDB transaction race, blocked-by-another-tab error, or
-    // a tab being opened in private mode where opening succeeds but reads
-    // throw). Without this fallback the user reloads, sees the job in the
-    // sidebar, clicks it, and "lost" the summary — even though the IDB
-    // record is right there.
-    const CLIENT_OWNED = ['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'summaryError', 'qaHistory', 'suggestedQuestions'];
+    // Lazily load the full transcript if missing. The server is now the
+    // source of truth for everything (transcript + summary + qaHistory +
+    // suggestedQuestions), so a single merge covers all the missing fields.
     let fullJob = job;
-    const needsServerSide = job.status === 'done' && !job.transcriptText;
-    const needsClientSide = CLIENT_OWNED.some((k) => job[k] === undefined);
-    if (needsServerSide || needsClientSide) {
+    if (job.status === 'done' && !job.transcriptText) {
       try {
-        const fresh = needsServerSide ? await api.getJob(job.id) : null;
-        const cleaned = fresh ? { ...fresh } : {};
-        for (const k of CLIENT_OWNED) delete cleaned[k];
-        // Always check IDB for client-owned fields — covers the case where
-        // loadLocalCache failed at startup (race / blocked / private mode).
-        let idbRecord = null;
-        if (needsClientSide) {
-          try {
-            const idb = await import('../db.mjs');
-            idbRecord = await idb.getJob(job.id);
-          } catch {}
-        }
-        if (idbRecord) {
-          for (const k of CLIENT_OWNED) {
-            if (idbRecord[k] !== undefined && job[k] === undefined) {
-              cleaned[k] = idbRecord[k];
-            }
-          }
-        }
-        if (Object.keys(cleaned).length) {
-          fullJob = { ...job, ...cleaned };
-          // Sync server-side + recovered-client-side fields into the store
-          // so the next render doesn't re-fetch. LoadLocalCache already runs
-          // at startup, so this is only a recovery path for failed start-ups.
-          Object.assign(job, cleaned);
+        const fresh = await api.getJob(job.id);
+        if (fresh) {
+          fullJob = { ...job, ...fresh };
+          // Mirror back into the store so the next render doesn't re-fetch.
+          Object.assign(job, fresh);
         }
       } catch {}
     }
@@ -567,35 +533,22 @@ export function mountDetail() {
             signal: controller.signal,
           });
 
-          // Persist summary locally (IDB). The server PATCH endpoint is a
-          // stub for these fields — we don't await it.
-          Object.assign(fullJob, {
-            summary,
-            summaryModel: model,
-            summaryPrompt: chosenPromptName,
-            summarizedAt: Date.now(),
-          });
+          // Persist summary to the server (server is source of truth).
+          // store.saveSummaryLocal awaits api.patchJob and throws on error,
+          // so a server rejection (e.g. SUMMARY_TOO_LARGE) surfaces here.
+          const summarizedAt = Date.now();
           ui.get(fullJob.id).activeTab = 'summary';
-          store.saveSummaryLocal(fullJob.id, {
+          await store.saveSummaryLocal(fullJob.id, {
             summary,
             summaryModel: model,
             summaryPrompt: chosenPromptName,
-            summarizedAt: fullJob.summarizedAt,
+            summarizedAt,
           });
-          // Also poke the server stub so legacy logs show the write happened.
-          api.patchJob(fullJob.id, {
-            summary: '[local-only]',
-            summaryModel: model,
-            summaryPrompt: chosenPromptName,
-            summarizedAt: fullJob.summarizedAt,
-          }).catch(() => {});
 
-          // Generate suggested questions in the background
+          // Generate suggested questions in the background and persist.
           try {
             const qs = await sc.generateSuggestedQuestions({ summary });
-            fullJob.suggestedQuestions = qs;
-            store.saveSuggestedLocal(fullJob.id, qs);
-            api.patchJob(fullJob.id, { suggestedQuestions: '[local-only]' }).catch(() => {});
+            await store.saveSuggestedLocal(fullJob.id, qs);
           } catch (err) {
             console.warn('Suggested-questions generation failed:', err.message);
           }
