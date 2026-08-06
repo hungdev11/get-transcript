@@ -86,7 +86,30 @@ jest.mock('child_process', () => {
     // failure-path test).
     return Promise.resolve(payload);
   };
-  return { execFile: mock };
+
+  // spawn() mock for the pipe-to-ffmpeg path. Returns a fake child that
+  // emits close(0) on the next tick so the Promise resolves. If ffmpeg or
+  // yt-dlp is "broken" (mock.spawnBroken), emit an error instead.
+  const { PassThrough, EventEmitter } = require('stream');
+  const spawnMock = (bin, args, opts) => {
+    execCalls.push({ bin, args });
+    const proc = new EventEmitter();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    proc.stdin = new PassThrough();
+    // Auto-finish: emit close(0) on next tick. Test can intercept via
+    // mock.spawnBroken (emits error) or by listening to the 'close' event.
+    setImmediate(() => {
+      if (mock.spawnBroken) {
+        proc.emit('error', new Error('simulated spawn failure'));
+      } else {
+        proc.emit('close', 0);
+      }
+    });
+    return proc;
+  };
+
+  return { execFile: mock, spawn: spawnMock };
 });
 
 // Stub fs.promises used inside fetchTranscript (downloadAudio + unlink).
@@ -255,44 +278,56 @@ describe('fetchTranscript chunked path', () => {
     expect(result.segments).toBeDefined();
   });
 
-  test('audio format selector uses progressive stream first (regression: long videos)', async () => {
-    // YouTube caps DASH audio-only streams around 13h. For long videos the
-    // pure bestaudio/best selector downloads a truncated manifest. Fix:
-    // prefer the progressive (audio+video combined) stream which always
-    // covers the full timeline. Strips to audio-only via ffmpeg post-process.
+  test('audio download uses pipe: yt-dlp spawn → ffmpeg spawn (no intermediate mp4)', async () => {
+    // Verify the pipe-based audio download path. When ffmpeg is available,
+    // downloadAudio spawns yt-dlp with `-o -` (stdout) and pipes to ffmpeg.
+    // No intermediate video file is ever written.
     require('child_process').execFile.ffprobeDuration = 20 * 60;
     await fetchTranscript('abc', ['vi'], () => {});
 
-    const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp');
-    // Audio call = has '-f' AND has '-o' AND does NOT have '--write-auto-sub'.
-    const audioCall = ytDlpCalls.find((c) => c.args.includes('-f') && c.args.includes('-o') && !c.args.includes('--write-auto-sub'));
-    expect(audioCall).toBeDefined();
-    const fIdx = audioCall.args.indexOf('-f');
-    const formatSel = audioCall.args[fIdx + 1];
-    // Progressive (audio+video combined) MUST come first so long videos don't
-    // get a truncated DASH audio-only stream.
+    const ytSpawnCalls = execCalls.filter((c) => c.bin === 'yt-dlp' && c.args.includes('-o') && c.args.includes('-'));
+    const ffSpawnCalls = execCalls.filter((c) => c.bin === 'ffmpeg');
+    expect(ytSpawnCalls.length).toBeGreaterThan(0);
+    expect(ffSpawnCalls.length).toBeGreaterThan(0);
+    // yt-dlp is told to write to stdout (`-o -`).
+    const ytAudio = ytSpawnCalls[0];
+    const oIdx = ytAudio.args.indexOf('-o');
+    expect(ytAudio.args[oIdx + 1]).toBe('-');
+    // Format selector is progressive (audio+video combined) first so long
+    // videos aren't truncated by YouTube's DASH audio-only cap.
+    const fIdx = ytAudio.args.indexOf('-f');
+    const formatSel = ytAudio.args[fIdx + 1];
     expect(formatSel).toMatch(/^b\[/);
-    // Must not start with bare 'bestaudio/best' — that was the bug that
-    // truncated long videos to ~13h.
     expect(formatSel).not.toMatch(/^bestaudio\/best$/);
+    // ffmpeg reads from stdin (`-i -`) and writes to a .m4a file.
+    const ffAudio = ffSpawnCalls[0];
+    const iIdx = ffAudio.args.indexOf('-i');
+    expect(ffAudio.args[iIdx + 1]).toBe('-');
+    const outFile = ffAudio.args[ffAudio.args.length - 1];
+    expect(outFile).toMatch(/\.m4a$/);
   });
 
-  test('audio format selector falls back to bestaudio when ffmpeg missing', async () => {
-    // When ffmpeg isn't available, we can't post-process progressive→audio
-    // and downloading the video stream would be wasteful. Fall back to
-    // bestaudio (which can truncate very long videos but works for most).
+  test('audio format selector falls back to progressive download when ffmpeg missing', async () => {
+    // When ffmpeg isn't available, the pipe path isn't taken. We fall back
+    // to downloading the progressive stream as a file (Whisper can read mp4).
     require('child_process').execFile.ffprobeDuration = 20 * 60;
-    // Reset ffmpeg probe cache + force ffmpeg probe to fail.
     _resetFfmpegCacheForTesting();
     require('child_process').execFile.ffmpegBroken = true;
     try {
       await fetchTranscript('abc', ['vi'], () => {});
-      const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp');
+      // No pipe spawn calls — we use the runYtDlp path instead.
+      const ytSpawnCalls = execCalls.filter((c) => c.bin === 'yt-dlp' && c.args.includes('-o') && c.args.includes('-'));
+      expect(ytSpawnCalls).toHaveLength(0);
+      // ffmpeg is only invoked via the probe (`-version`), not via spawn.
+      const ffSpawnCalls = execCalls.filter((c) => c.bin === 'ffmpeg' && c.args.includes('-i'));
+      expect(ffSpawnCalls).toHaveLength(0);
+      // runYtDlp was called with the progressive stream selector.
+      const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp' && !c.args.includes('-'));
       const audioCall = ytDlpCalls.find((c) => c.args.includes('-f') && c.args.includes('-o') && !c.args.includes('--write-auto-sub'));
       expect(audioCall).toBeDefined();
-      const formatSel = audioCall.args[audioCall.args.indexOf('-f') + 1];
-      // Fallback chain: bestaudio (audio-only, no video bytes wasted).
-      expect(formatSel).toMatch(/^bestaudio/);
+      const fIdx = audioCall.args.indexOf('-f');
+      const formatSel = audioCall.args[fIdx + 1];
+      expect(formatSel).toMatch(/^b\[/);
     } finally {
       require('child_process').execFile.ffmpegBroken = false;
       _resetFfmpegCacheForTesting();

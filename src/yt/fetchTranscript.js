@@ -1,6 +1,6 @@
 const path = require('path');
 const fs = require('fs').promises;
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const execFileP = promisify(execFile);
 const { runYtDlp } = require('./ytDlp');
@@ -113,21 +113,34 @@ async function downloadSubtitles(videoId, language, onStep) {
 async function downloadAudio(videoId, onStep) {
   if (onStep) onStep('Đang tải audio...');
   await fs.mkdir(AUDIO_DIR, { recursive: true });
-  const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
+  const outFile = path.join(AUDIO_DIR, `${videoId}.m4a`);
   // Format note: YouTube serves long videos (>12-13h) as DASH with separate
   // audio+video streams. The "bestaudio/best" selector picks one audio-only
-  // DASH manifest, which for long videos is often truncated (YouTube's audio
-  // manifests cap around 13h).
+  // DASH manifest, which for long videos is truncated (~13h cap).
   //
-  // Strategy: prefer the progressive (audio+video combined) stream which
-  // always covers the full timeline. If ffmpeg is available, post-process
-  // to strip video → audio-only file (saves bandwidth/disk on long videos).
-  // If ffmpeg is missing, fall back to bestaudio/best — known to truncate
-  // very long videos (~13h cap) but still works for short ones.
+  // Strategy:
+  // - Prefer progressive stream (audio+video combined), which covers full timeline.
+  // - Pipe yt-dlp stdout → ffmpeg stdin → audio-only m4a file. No intermediate
+  //   video file on disk (saves 50GB+ for long videos).
+  // - If ffmpeg isn't available, fall back to downloading progressive stream
+  //   to a temp file, then re-trying later. (Whisper can read mp4 directly.)
   const hasFfmpeg = await checkFfmpeg();
   const fmt = hasFfmpeg
     ? 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best'
-    : 'bestaudio[acodec!=none]/bestaudio/best';
+    : 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best';
+  if (hasFfmpeg) {
+    try {
+      await pipeToAudio(videoId, fmt, outFile);
+      return outFile;
+    } catch (err) {
+      console.warn(`pipeToAudio failed for ${videoId}: ${err.message}. Falling back to file download.`);
+      // Fall through to file-based path.
+    }
+  }
+  // Fallback: download progressive stream to a file. Whisper can read the
+  // mp4/webm container directly. Cleanup happens in fetchTranscript's
+  // finally block via the returned path.
+  const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
   await runYtDlp([
     '--no-playlist',
     '-f', fmt,
@@ -136,33 +149,63 @@ async function downloadAudio(videoId, onStep) {
     `https://www.youtube.com/watch?v=${videoId}`,
   ]);
   const entries = await fs.readdir(AUDIO_DIR);
+  const validExts = ['.webm', '.m4a', '.mp4', '.mp3'];
   for (const entry of entries) {
-    if (entry === `${videoId}.webm` || entry === `${videoId}.m4a` || entry === `${videoId}.mp4` || entry === `${videoId}.mp3`) {
-      const downloaded = path.join(AUDIO_DIR, entry);
-      // If we got a video container (.mp4/.webm from progressive stream),
-      // strip to audio-only via ffmpeg to save disk + speed up transcription.
-      if (hasFfmpeg && (entry.endsWith('.mp4') || entry.endsWith('.webm'))) {
-        const audioOnly = path.join(AUDIO_DIR, `${videoId}.m4a`);
-        try {
-          await stripVideo(downloaded, audioOnly);
-          try { await fs.unlink(downloaded); } catch {}
-          return audioOnly;
-        } catch (err) {
-          // ffmpeg failed — keep the progressive file as-is. Whisper can
-          // read video containers; we just lose the disk savings.
-          console.warn(`stripVideo failed for ${downloaded}:`, err.message);
-          return downloaded;
-        }
-      }
-      return downloaded;
+    const ext = path.extname(entry).toLowerCase();
+    if (entry.startsWith(`${videoId}`) && validExts.includes(ext)) {
+      return path.join(AUDIO_DIR, entry);
     }
   }
   throw new Error('No audio downloaded');
 }
 
+// Pipe yt-dlp stdout → ffmpeg stdin → audio-only m4a file.
+// This avoids creating an intermediate video file on disk. Without the pipe,
+// a 40h video would briefly consume ~50GB of disk (mp4), then strip to ~1.5GB
+// (m4a). With the pipe, only the final m4a is ever written.
+function pipeToAudio(videoId, fmt, outFile) {
+  return new Promise((resolve, reject) => {
+    const ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp';
+    const ytArgs = [
+      '--no-playlist',
+      '-f', fmt,
+      '--no-warnings',
+      '-o', '-',
+      `https://www.youtube.com/watch?v=${videoId}`,
+    ];
+    const ffmpegArgs = [
+      '-y',
+      '-i', '-',
+      '-vn',
+      '-c:a', 'aac',
+      '-b:a', '64k',
+      outFile,
+    ];
+    const yt = spawn(ytDlpBin, ytArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const ff = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
+    let ytStderr = '';
+    let ffStderr = '';
+    yt.stderr.on('data', (d) => { ytStderr += d.toString(); });
+    ff.stderr.on('data', (d) => { ffStderr += d.toString(); });
+    yt.on('error', (err) => reject(new Error(`yt-dlp spawn failed: ${err.message}`)));
+    ff.on('error', (err) => reject(new Error(`ffmpeg spawn failed: ${err.message}`)));
+    yt.stdout.pipe(ff.stdin);
+    ff.on('close', (code) => {
+      if (code === 0) resolve(outFile);
+      else reject(new Error(`ffmpeg exited with code ${code}: ${ffStderr.slice(-500)}`));
+    });
+    yt.on('close', (code) => {
+      if (code !== 0) {
+        // ffmpeg may still be running; it'll fail on EOF or hang.
+        reject(new Error(`yt-dlp exited with code ${code}: ${ytStderr.slice(-500)}`));
+      }
+    });
+  });
+}
+
 // Probe whether ffmpeg is on PATH. One-shot probe; the result is cached
-// implicitly (process spawn is cheap). Used to decide format selection + to
-// post-process progressive streams down to audio-only.
+// implicitly (process spawn is cheap). Used to decide whether to pipe
+// to ffmpeg or fall back to a temp file.
 let _ffmpegAvailable = null;
 async function checkFfmpeg() {
   if (_ffmpegAvailable !== null) return _ffmpegAvailable;
@@ -179,31 +222,6 @@ async function checkFfmpeg() {
 // mocking ffmpeg availability. Not part of the public API.
 function _resetFfmpegCacheForTesting() {
   _ffmpegAvailable = null;
-}
-
-// Strip video stream from a container file, keeping only audio.
-// Re-encodes to AAC m4a; falls back to copy codec if AAC fails.
-async function stripVideo(inputPath, outputPath) {
-  try {
-    await execFileP('ffmpeg', [
-      '-y',
-      '-i', inputPath,
-      '-vn',
-      '-c:a', 'aac',
-      '-b:a', '64k',
-      outputPath,
-    ], { maxBuffer: 10 * 1024 * 1024 });
-  } catch (err) {
-    // Fallback: try copy codec (no re-encode) — preserves original audio
-    // stream but may fail if the container doesn't support copy.
-    await execFileP('ffmpeg', [
-      '-y',
-      '-i', inputPath,
-      '-vn',
-      '-c:a', 'copy',
-      outputPath,
-    ], { maxBuffer: 10 * 1024 * 1024 });
-  }
 }
 
 async function transcribeChunk(audioPath, language, videoId, onStep, clip) {
