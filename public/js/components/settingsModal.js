@@ -159,13 +159,13 @@ function buildModal(modal) {
     // inside a wrapper <form>. See ensureTabReady().
     modal.appendChild(shell);
 
-    // Save handler is wired to the shell-level save button; the form is
-    // built per-pane and submit is dispatched programmatically so this
-    // single saveBtn works across both tabs.
-    saveBtn.addEventListener('click', () => {
-      const form = modal.querySelector('form.settings-form');
-      if (form) form.requestSubmit(saveBtn);
-    });
+    // Save handler — calls handleSave directly rather than going through
+    // form.requestSubmit. The save button lives in the shell, OUTSIDE the
+    // form (which lives in .settings-tab-body), so requestSubmit works but
+    // a direct call removes the form-association question entirely. The
+    // form's onsubmit still wires up handleSave so pressing Enter inside
+    // an input also saves.
+    saveBtn.addEventListener('click', () => { handleSave(); });
 
     // Backdrop click closes (mirrors preview modal pattern).
     modal.addEventListener('click', (e) => {
@@ -612,11 +612,34 @@ function buildModal(modal) {
   // ---- Save (modal-wide: reads from whichever form is in DOM) ----------
 
   async function handleSave() {
+    const saveBtn = document.getElementById('settings-save');
+    if (saveBtn.disabled) return; // re-entrancy guard — a stale double-click would race the ping + persist
+    saveBtn.disabled = true;
+    try {
+    // Lazy-build panes the user never visited. Without this, opening the
+    // modal on AI tab and clicking Save with no Prompt-tab visit would
+    // silently bail out because renderedPane.has('prompt') was false —
+    // the AI form has no prompt fields, so nothing would persist.
+    // Building the unvisited pane now populates it from getConfig()
+    // (no surprise — the data layer already holds the current values), so
+    // FormData reads yield the saved values, not empty strings.
+    if (!renderedPane.has('ai')) {
+      const form = document.createElement('form');
+      form.className = 'settings-form';
+      form.dataset.tab = 'ai';
+      renderAiForm(form);
+      renderedPane.set('ai', form);
+    }
+    if (!renderedPane.has('prompt')) {
+      const form = document.createElement('form');
+      form.className = 'settings-form';
+      form.dataset.tab = 'prompt';
+      await renderPromptForm(form);
+      renderedPane.set('prompt', form);
+    }
+
     const aiForm = renderedPane.get('ai');
     const promptForm = renderedPane.get('prompt');
-    // Either pane might not have been visited yet, but we always read from
-    // the cached form reference so values typed in either tab are saved.
-    if (!aiForm || !promptForm) return;
 
     // ----- AI fields -----
     const aiData = new FormData(aiForm);
@@ -644,7 +667,6 @@ function buildModal(modal) {
     // ----- Validation -----
     const effectiveKey = cleanedNewKey || getKey(newProvider);
     const pingPanel = aiForm.querySelector('#settings-ping-result');
-    const saveBtn = document.getElementById('settings-save');
     if (!effectiveKey) {
       const oldProvider = getConfig().provider;
       const otherSavedKeys = Object.entries(readKeys())
@@ -695,14 +717,10 @@ function buildModal(modal) {
       window.dispatchEvent(new CustomEvent('prompt-config-changed'));
     } catch {}
 
-    // ----- Ping (only if AI fields actually changed since last successful
-    // ping — saves a roundtrip when the user only edited the prompt). -----
-    // For simplicity / consistency with the previous behavior, we always
-    // ping here. The user can flip it later if it feels noisy.
+    // ----- Ping (always — covers both tabs' save in one round-trip) -----
     const controller = new AbortController();
     pingController = controller;
     const timer = setTimeout(() => controller.abort(new Error('timeout')), PING_TIMEOUT_MS);
-    saveBtn.disabled = true;
     pingPanel.hidden = false;
     pingPanel.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
 
@@ -714,7 +732,6 @@ function buildModal(modal) {
       signal: controller.signal,
     });
     clearTimeout(timer);
-    saveBtn.disabled = false;
 
     if (result.ok) {
       pingPanel.hidden = true;
@@ -744,8 +761,16 @@ function buildModal(modal) {
     const retryBtn = aiForm.querySelector('#settings-ping-retry');
     if (retryBtn) {
       retryBtn.addEventListener('click', () => {
-        aiForm.requestSubmit(saveBtn);
+        // Re-trigger save directly. Don't go through the form's submit
+        // event since this button lives in the ping panel, not the form.
+        handleSave();
       });
+    }
+    } finally {
+      // Always re-enable. If the user closed the modal mid-ping (via the
+      // backdrop click), the button may no longer be in the DOM — guard.
+      const btn = document.getElementById('settings-save');
+      if (btn) btn.disabled = false;
     }
   }
 
