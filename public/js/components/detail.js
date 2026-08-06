@@ -713,14 +713,14 @@ function renderJobError(root, fullJob) {
   retry.className = 'btn detail__error-retry';
   retry.textContent = '🔁 Retry job này';
   retry.addEventListener('click', async () => {
-    await withButtonLoading(retry, async () => {
-      try {
+    try {
+      await withButtonLoading(retry, async () => {
         await api.retryJob(fullJob.id);
-      } catch (err) {
-        retry.textContent = '⚠ ' + (err.message || 'lỗi');
-        retry.disabled = false;
-      }
-    }, { label: 'Đang xếp lại...' });
+      }, { label: 'Đang xếp lại...' });
+    } catch (err) {
+      retry.textContent = '⚠ ' + (err.message || 'lỗi');
+      retry.disabled = false;
+    }
   });
   wrap.appendChild(retry);
 
@@ -745,14 +745,14 @@ function renderJobBlocked(root, fullJob) {
   retry.className = 'btn';
   retry.textContent = '▶ Resume queue ngay';
   retry.addEventListener('click', async () => {
-    await withButtonLoading(retry, async () => {
-      try {
+    try {
+      await withButtonLoading(retry, async () => {
         await api.resumeAll();
-      } catch (err) {
-        retry.textContent = '⚠ ' + (err.message || 'lỗi');
-        retry.disabled = false;
-      }
-    }, { label: 'Đang resume...' });
+      }, { label: 'Đang resume...' });
+    } catch (err) {
+      retry.textContent = '⚠ ' + (err.message || 'lỗi');
+      retry.disabled = false;
+    }
   });
   wrap.appendChild(retry);
 
