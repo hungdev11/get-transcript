@@ -1,4 +1,27 @@
-function attachSse(app, bus, store, getWorker) {
+/**
+ * Strip the heavy transcript fields (large text) from a job object for SSE
+ * broadcast. Detail.js re-fetches the full job via GET /api/jobs/:id
+ * when the user opens a row, so the snapshot doesn't need transcriptText.
+ *
+ * `summaryError` is also stripped — it's a client-only IDB field that's
+ * never persisted server-side.
+ */
+function slimJob(job, summary) {
+  if (!job) return job;
+  const { transcriptText, transcriptSegments, summaryError, ...rest } = job;
+  if (!summary) return rest;
+  return {
+    ...rest,
+    summary: summary.summary || null,
+    summaryModel: summary.summaryModel || null,
+    summaryPrompt: summary.summaryPrompt || null,
+    summarizedAt: summary.summarizedAt || null,
+    qaHistory: summary.qaHistory || [],
+    suggestedQuestions: summary.suggestedQuestions || [],
+  };
+}
+
+function attachSse(app, bus, store, getWorker, summaryStore) {
   app.get('/api/events', (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream',
@@ -8,9 +31,11 @@ function attachSse(app, bus, store, getWorker) {
     });
     res.flushHeaders();
 
-    // Gửi snapshot ban đầu
+    // Gửi snapshot ban đầu (slim — không kèm transcriptText)
+    const summaries = summaryStore ? summaryStore.list() : new Map();
+    const jobs = store.list().map((j) => slimJob(j, summaries.get(j.id)));
     res.write(`event: snapshot\ndata: ${JSON.stringify({
-      jobs: store.list(),
+      jobs,
       stats: computeStats(store),
       paused: getWorker ? getWorker().paused : false,
     })}\n\n`);
@@ -41,4 +66,4 @@ function computeStats(store) {
   return counts;
 }
 
-module.exports = { attachSse, computeStats };
+module.exports = { attachSse, computeStats, slimJob };

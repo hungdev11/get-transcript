@@ -7,14 +7,17 @@ const { JobStore } = require('../src/queue/store');
 const { SseBus } = require('../src/queue/sse-bus');
 const { Worker } = require('../src/queue/worker');
 const { attachRoutes } = require('../src/api/routes');
+const { SummaryStore } = require('../src/storage/summaryStore');
 
 describe('API integration', () => {
-  let tmpDir, app, store, bus, worker;
+  let tmpDir, app, store, bus, worker, summaryStore;
 
   beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-'));
     store = new JobStore(path.join(tmpDir, 'jobs.json'));
     await store.init();
+    summaryStore = new SummaryStore(path.join(tmpDir, 'summaries'));
+    await summaryStore.init();
     bus = new SseBus();
 
     const deps = {
@@ -29,11 +32,12 @@ describe('API integration', () => {
     worker = new Worker(store, bus, deps);
 
     app = express();
-    app.use(express.json());
+    app.use(express.json({ limit: '10mb' }));
     attachRoutes(app, {
       store,
       bus,
       worker,
+      summaryStore,
       promptsDir: path.join(__dirname, '..', 'prompts'),
     });
   });
@@ -273,7 +277,7 @@ describe('API integration', () => {
     expect(p.content.length).toBeGreaterThan(20);
   });
 
-  test('PATCH /api/jobs/:id STUB: client-owned summary fields are ignored', async () => {
+  test('PATCH /api/jobs/:id persists summary + summaryModel + summaryPrompt + summarizedAt', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
       summary: '## Heading\nbody',
@@ -282,45 +286,221 @@ describe('API integration', () => {
       summarizedAt: 1234567890,
     });
     expect(res.status).toBe(200);
-    // Server echoes 200 but does NOT persist the client-owned fields.
-    expect(res.body._ignored).toEqual(
+    expect(res.body._written).toEqual(
       expect.arrayContaining(['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt'])
     );
-    // The on-disk job has no summary now.
-    const stored = store.get(created.body.id);
-    expect(stored.summary).toBeNull();
-    expect(stored.summaryModel).toBeNull();
+    // Server now PERSISTS the summary fields to per-job .txt
+    const rec = summaryStore.get(created.body.id);
+    expect(rec.summary).toBe('## Heading\nbody');
+    expect(rec.summaryModel).toBe('gemini-2.5-flash');
+    expect(rec.summaryPrompt).toBe('key-points');
+    expect(rec.summarizedAt).toBe(1234567890);
+
+    // GET round-trip should echo the same fields
+    const detail = await request(app).get(`/api/jobs/${created.body.id}`);
+    expect(detail.body.summary).toBe('## Heading\nbody');
+    expect(detail.body.summaryModel).toBe('gemini-2.5-flash');
   });
 
-  test('PATCH /api/jobs/:id STUB: suggestedQuestions is ignored', async () => {
+  test('PATCH /api/jobs/:id persists suggestedQuestions', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
       suggestedQuestions: ['q1', 'q2', 'q3'],
     });
     expect(res.status).toBe(200);
-    expect(res.body._ignored).toContain('suggestedQuestions');
-    expect(store.get(created.body.id).suggestedQuestions).toBeUndefined();
+    expect(res.body._written).toContain('suggestedQuestions');
+    expect(summaryStore.get(created.body.id).suggestedQuestions).toEqual(['q1', 'q2', 'q3']);
   });
 
-  test('PATCH /api/jobs/:id STUB: qaHistory is ignored', async () => {
+  test('PATCH /api/jobs/:id persists qaHistory', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
       qaHistory: [{ role: 'user', text: 'Q?' }, { role: 'model', text: 'A.' }],
     });
     expect(res.status).toBe(200);
-    expect(res.body._ignored).toContain('qaHistory');
-    expect(store.get(created.body.id).qaHistory).toBeUndefined();
+    expect(res.body._written).toContain('qaHistory');
+    expect(summaryStore.get(created.body.id).qaHistory).toEqual([
+      { role: 'user', text: 'Q?' },
+      { role: 'model', text: 'A.' },
+    ]);
   });
 
-  test('PATCH /api/jobs/:id STUB: only client-owned fields → 200 ok, ignored[]', async () => {
+  test('PATCH /api/jobs/:id mixes metadata + summary in one call, _written lists both', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
-      summary: 'should be dropped',
-      qaHistory: [{ role: 'user', text: 'drop' }],
+      selected: false,
+      summary: 'persisted body',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
     });
     expect(res.status).toBe(200);
-    expect(res.body.ok).toBe(true);
-    expect(res.body.ignored).toEqual(expect.arrayContaining(['summary', 'qaHistory']));
+    expect(res.body._written).toEqual(expect.arrayContaining(['summary', 'summaryModel', 'summaryPrompt']));
+    expect(store.get(created.body.id).selected).toBe(false);
+    expect(summaryStore.get(created.body.id).summary).toBe('persisted body');
+  });
+
+  test('PATCH /api/jobs/:id summary without model → 400 INVALID_PATCH', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'just text, no model/prompt',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_PATCH');
+  });
+
+  test('PATCH /api/jobs/:id summary too large (>1MB) → 400 SUMMARY_TOO_LARGE', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const huge = 'a'.repeat(1_048_577);
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: huge,
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('SUMMARY_TOO_LARGE');
+  });
+
+  test('PATCH /api/jobs/:id suggestedQuestions too many (>50) → 400 SUGGESTED_TOO_LARGE', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const tooMany = Array.from({ length: 51 }, (_, i) => `q${i}`);
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      suggestedQuestions: tooMany,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('SUGGESTED_TOO_LARGE');
+  });
+
+  test('PATCH /api/jobs/:id re-summarize (new summary) wipes stale QA + suggested', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'first',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+      qaHistory: [{ role: 'user', text: 'Q' }],
+      suggestedQuestions: ['old'],
+    });
+    expect(summaryStore.get(created.body.id).qaHistory).toHaveLength(1);
+    expect(summaryStore.get(created.body.id).suggestedQuestions).toEqual(['old']);
+
+    // Re-summarize with a fresh summary; QA + suggested should be cleared
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'second',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+    });
+    const rec = summaryStore.get(created.body.id);
+    expect(rec.summary).toBe('second');
+    expect(rec.qaHistory).toEqual([]);
+    expect(rec.suggestedQuestions).toEqual([]);
+  });
+
+  test('PATCH /api/jobs/:id clear semantics: null qaHistory wipes that section', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'S',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+      qaHistory: [{ role: 'user', text: 'Q' }],
+    });
+    expect(summaryStore.get(created.body.id).qaHistory).toHaveLength(1);
+
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      qaHistory: null,
+    });
+    expect(res.status).toBe(200);
+    expect(summaryStore.get(created.body.id).qaHistory).toEqual([]);
+  });
+
+  test('GET /api/jobs list excludes transcriptText but includes summary', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await worker.processNext();
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'listed body',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+    });
+
+    const res = await request(app).get('/api/jobs');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    const job = res.body[0];
+    expect(job.transcriptText).toBeUndefined();
+    expect(job.summary).toBe('listed body');
+    expect(job.summaryModel).toBe('m');
+  });
+
+  test('DELETE /api/jobs/:id also removes summary file', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'to-be-deleted',
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+    });
+    expect(summaryStore.has(created.body.id)).toBe(true);
+
+    const res = await request(app).delete(`/api/jobs/${created.body.id}`);
+    expect(res.status).toBe(200);
+    expect(summaryStore.has(created.body.id)).toBe(false);
+    expect(store.get(created.body.id)).toBeUndefined();
+  });
+
+  test('DELETE /api/jobs clear all removes every summary file', async () => {
+    const c1 = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/a' });
+    const c2 = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/b' });
+    await request(app).patch(`/api/jobs/${c1.body.id}`).send({
+      summary: 's1', summaryModel: 'm', summaryPrompt: 'p',
+    });
+    await request(app).patch(`/api/jobs/${c2.body.id}`).send({
+      summary: 's2', summaryModel: 'm', summaryPrompt: 'p',
+    });
+    expect(summaryStore.count()).toBe(2);
+
+    await request(app).delete('/api/jobs');
+    expect(summaryStore.count()).toBe(0);
+  });
+
+  test('GET /api/jobs/:id/download?format=md reads summary from .txt + strips seek-link suffix', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const summaryText = '## Heading\n- [12:34](t:754) bullet\n- [15:00](t:900) bullet two';
+    await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: summaryText,
+      summaryModel: 'm',
+      summaryPrompt: 'p',
+    });
+
+    const res = await request(app).get(`/api/jobs/${created.body.id}/download?format=md`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/markdown; charset=utf-8');
+    expect(res.text).toContain('## Heading');
+    // seek-link suffix stripped
+    expect(res.text).not.toContain('](t:754)');
+    expect(res.text).not.toContain('](t:900)');
+    expect(res.text).toContain('[12:34]');
+    expect(res.text).toContain('[15:00]');
+  });
+
+  test('POST /api/jobs respects MAX_JOBS limit (3rd job → 409 JOB_LIMIT_REACHED)', async () => {
+    // Force MAX_JOBS=2 by recreating JobStore with limit
+    const limitedStore = new JobStore(path.join(tmpDir, 'jobs-limited.json'), { maxJobs: 2 });
+    await limitedStore.init();
+    // Spin up a second app instance bound to the limited store
+    const limitedApp = express();
+    limitedApp.use(express.json({ limit: '10mb' }));
+    attachRoutes(limitedApp, {
+      store: limitedStore,
+      bus: new SseBus(),
+      worker,
+      summaryStore,
+      promptsDir: path.join(__dirname, '..', 'prompts'),
+    });
+
+    await request(limitedApp).post('/api/jobs').send({ url: 'https://youtu.be/a' });
+    await request(limitedApp).post('/api/jobs').send({ url: 'https://youtu.be/b' });
+    const blocked = await request(limitedApp).post('/api/jobs').send({ url: 'https://youtu.be/c' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe('JOB_LIMIT_REACHED');
+    expect(blocked.body.limit).toBe(2);
+    expect(blocked.body.current).toBe(2);
   });
 
   test('POST /api/jobs/:id/summarize no longer exists (returns 404)', async () => {

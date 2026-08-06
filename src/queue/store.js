@@ -2,10 +2,20 @@ const fs = require('fs').promises;
 const path = require('path');
 const { nanoid } = require('nanoid');
 
+class JobLimitReachedError extends Error {
+  constructor(limit, current) {
+    super(`Job limit reached: ${current}/${limit}`);
+    this.code = 'JOB_LIMIT_REACHED';
+    this.limit = limit;
+    this.current = current;
+  }
+}
+
 class JobStore {
-  constructor(filePath) {
+  constructor(filePath, { maxJobs } = {}) {
     this.filePath = filePath;
     this.jobs = new Map();
+    this.maxJobs = typeof maxJobs === 'number' && maxJobs > 0 ? maxJobs : Infinity;
     // Serialize all _save() calls. Without this, two concurrent updates
     // (e.g. progress tick + onChunkDone during chunked Whisper) can race
     // writeFile→rename and the second rename fails with ENOENT because
@@ -16,7 +26,10 @@ class JobStore {
   async init() {
     try {
       const content = await fs.readFile(this.filePath, 'utf8');
-      const arr = JSON.parse(content);
+      // Empty file = no jobs yet. Treat the same as a missing file
+      // (JSON.parse('') throws "Unexpected end of JSON input"). Guard
+      // here so the store can recover from a half-written file too.
+      const arr = content ? JSON.parse(content) : [];
       for (const job of arr) {
         // Job đang xử lý dở khi crash -> đưa về queued
         if (['expanding', 'fetching', 'waiting'].includes(job.status)) {
@@ -37,6 +50,14 @@ class JobStore {
           }
         }
         this.jobs.set(job.id, job);
+      }
+      // Oversized state on init just warns — caller is responsible for cleanup.
+      // We never auto-evict old jobs on boot.
+      if (this.jobs.size > this.maxJobs) {
+        console.warn(
+          `[JobStore] Loaded ${this.jobs.size} jobs but MAX_JOBS=${this.maxJobs}. ` +
+          `New jobs will be rejected until the count is reduced.`
+        );
       }
       await this._save();
     } catch (err) {
@@ -63,6 +84,9 @@ class JobStore {
   }
 
   async add(partial) {
+    if (this.jobs.size >= this.maxJobs) {
+      throw new JobLimitReachedError(this.maxJobs, this.jobs.size);
+    }
     const now = Date.now();
     const job = {
       id: nanoid(8),
@@ -81,9 +105,10 @@ class JobStore {
       step: null,
       selected: true,
       playlistJobId: null,
-      // summary / qaHistory / suggestedQuestions are now client-owned
-      // (IndexedDB). Server keeps no in-memory shape for them. See
-      // routes.js PATCH handler for the matching stub.
+      // summary / qaHistory / suggestedQuestions live in per-job .txt files
+      // (server is source of truth; see src/storage/summaryStore.js). The
+      // JobStore still carries `summary: null` so legacy PATCH/GET callers
+      // see a consistent shape; real values come via withSummary() merge.
       summary: null,
       summaryModel: null,
       summaryPrompt: null,
@@ -141,4 +166,4 @@ class JobStore {
   }
 }
 
-module.exports = { JobStore };
+module.exports = { JobStore, JobLimitReachedError };
