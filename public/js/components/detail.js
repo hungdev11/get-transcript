@@ -9,6 +9,7 @@ import { mountQaThread } from './qaThread.js';
 import { renderMarkdown } from './markdown.js';
 import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
 import { formatEta } from '../util/formatEta.mjs';
+import { withButtonLoading } from './loading.js';
 
 const TABS = [
   { id: 'original', label: 'Bản gốc' },
@@ -499,6 +500,7 @@ export function mountDetail() {
         btn.disabled = true;
         const orig = btn.textContent;
         btn.textContent = 'Đang tóm tắt...';
+        btn.innerHTML = `<img src="/loading/cat-loader.gif" class="btn-loader" alt="">${btn.textContent}`;
         // tab visibility handler (existing) preserved
         let tabHidden = false;
         const onVis = () => {
@@ -579,6 +581,7 @@ export function mountDetail() {
             alert('Lỗi tóm tắt: ' + err.message);
           }
           btn.disabled = false;
+          btn.innerHTML = '';
           btn.textContent = orig;
         } finally {
           clearTimeout(timer);
@@ -710,14 +713,14 @@ function renderJobError(root, fullJob) {
   retry.className = 'btn detail__error-retry';
   retry.textContent = '🔁 Retry job này';
   retry.addEventListener('click', async () => {
-    retry.disabled = true;
-    retry.textContent = 'Đang xếp lại...';
-    try {
-      await api.retryJob(fullJob.id);
-    } catch (err) {
-      retry.textContent = '⚠ ' + (err.message || 'lỗi');
-      retry.disabled = false;
-    }
+    await withButtonLoading(retry, async () => {
+      try {
+        await api.retryJob(fullJob.id);
+      } catch (err) {
+        retry.textContent = '⚠ ' + (err.message || 'lỗi');
+        retry.disabled = false;
+      }
+    }, { label: 'Đang xếp lại...' });
   });
   wrap.appendChild(retry);
 
@@ -742,14 +745,14 @@ function renderJobBlocked(root, fullJob) {
   retry.className = 'btn';
   retry.textContent = '▶ Resume queue ngay';
   retry.addEventListener('click', async () => {
-    retry.disabled = true;
-    retry.textContent = 'Đang resume...';
-    try {
-      await api.resumeAll();
-    } catch (err) {
-      retry.textContent = '⚠ ' + (err.message || 'lỗi');
-      retry.disabled = false;
-    }
+    await withButtonLoading(retry, async () => {
+      try {
+        await api.resumeAll();
+      } catch (err) {
+        retry.textContent = '⚠ ' + (err.message || 'lỗi');
+        retry.disabled = false;
+      }
+    }, { label: 'Đang resume...' });
   });
   wrap.appendChild(retry);
 
