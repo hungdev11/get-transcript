@@ -1,5 +1,6 @@
 import { store } from '../store.js';
 import { api } from '../api.js';
+import { withButtonLoading, showOverlay, hideOverlay } from './loading.js';
 import { createJobItem } from './jobItem.js';
 import { createPlaylistGroup } from './playlistGroup.js';
 import { mountSettingsModal } from './settingsModal.js';
@@ -38,11 +39,14 @@ export function mountSidebar() {
     e.preventDefault();
     const url = input.value.trim();
     if (!url) return;
+    showOverlay('Đang thêm video...');
     try {
       await api.submitJob(url);
       input.value = '';
     } catch (err) {
       alert(err.message);
+    } finally {
+      hideOverlay();
     }
   });
 
@@ -62,7 +66,9 @@ export function mountSidebar() {
   }
 
   resumeBtn.addEventListener('click', async () => {
+    showOverlay('Đang resume queue...');
     try { await api.resumeAll(); } catch (err) { alert(err.message); }
+    finally { hideOverlay(); }
   });
 
   if (clearAllBtn) {
@@ -70,10 +76,13 @@ export function mountSidebar() {
       const total = store.state.stats?.total ?? 0;
       if (total === 0) return;
       if (!confirm(`Xóa tất cả ${total} job trong hàng đợi?\n(Các file transcript đã hoàn thành cũng sẽ bị xóa)`)) return;
+      showOverlay(`Đang xóa ${total} job...`);
       try {
         await api.clearAll();
       } catch (err) {
         alert(err.message);
+      } finally {
+        hideOverlay();
       }
     });
   }
@@ -118,14 +127,20 @@ export function mountSidebar() {
     const helpers = {
       api,
       onClick: (id) => store.setSelectedId(id),
-      onDelete: async (id) => {
-        try { await api.deleteJob(id); } catch (err) { alert(err.message); }
+      onDelete: async (id, btn) => {
+        await withButtonLoading(btn, async () => {
+          try { await api.deleteJob(id); } catch (err) { alert(err.message); }
+        });
       },
-      onRetry: async (id) => {
-        try { await api.retryJob(id); } catch (err) { alert(err.message); }
+      onRetry: async (id, btn) => {
+        await withButtonLoading(btn, async () => {
+          try { await api.retryJob(id); } catch (err) { alert(err.message); }
+        }, { label: 'Đang retry...' });
       },
-      onReload: async (id) => {
-        try { await api.retryJob(id); } catch (err) { alert(err.message); }
+      onReload: async (id, btn) => {
+        await withButtonLoading(btn, async () => {
+          try { await api.retryJob(id); } catch (err) { alert(err.message); }
+        }, { label: 'Đang tải lại...' });
       },
     };
 
