@@ -622,12 +622,18 @@ function renderProgress(job) {
   const step = escapeHtml(job.step || 'Đang xử lý...');
   const progress = Math.max(0, Math.min(100, Number(job.progress || 0)));
   const eta = escapeHtml(formatEta(job.etaSeconds));
+  // Spinner on the right side during the download + whisper phases. Hides
+  // when the job is done / error / blocked (terminal states render their
+  // own block). Also hides during 'waiting' (a 1-2s sleep before fetch) —
+  // keeps the spinner visible while any progress is being made.
+  const showSpinner = !['done', 'error', 'blocked'].includes(job.status);
+  const spinner = showSpinner ? '<span class="detail__progress-spinner" aria-label="Đang xử lý"></span>' : '';
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
     : `<p class="detail__partial-empty">Đang chờ dữ liệu...</p>`;
   return `
     <div class="detail__progress">
-      <div class="detail__progress-label">${step}</div>
+      <div class="detail__progress-label"><span class="detail__progress-text">${step}</span>${spinner}</div>
       <div class="progress-bar"><div class="progress-bar__fill" style="width:${progress}%"></div></div>
       <div class="detail__progress-eta">${eta}</div>
     </div>

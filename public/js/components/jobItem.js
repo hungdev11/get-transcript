@@ -105,9 +105,21 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     const meta = document.createElement('div');
     meta.className = 'job-item__progress';
     const step = job.step || STATUS_LABEL[job.status] || job.status;
-    meta.textContent = `${step} · ${job.progress || 0}%` +
+    const text = document.createElement('span');
+    text.className = 'job-item__progress-text';
+    text.textContent = `${step} · ${job.progress || 0}%` +
       (job.etaSeconds !== undefined ? ` · ${formatEta(job.etaSeconds)}` : '');
+    meta.appendChild(text);
     li.appendChild(meta);
+    // Spinner on the right side while the job is actively running.
+    // Hides for terminal states (done/error) and for blocked (paused).
+    const showSpinner = isActive && job.status !== 'blocked';
+    if (showSpinner) {
+      const spinner = document.createElement('span');
+      spinner.className = 'job-item__spinner';
+      spinner.setAttribute('aria-label', 'Đang xử lý');
+      meta.appendChild(spinner);
+    }
     li.appendChild(createProgressBar(job.progress || 0));
   } else if (isTerminal) {
     const meta = document.createElement('div');
