@@ -81,6 +81,16 @@ export function mountDetail() {
   const settingsCtl = mountSettingsModal();
   const promptSettingsCtl = mountPromptSettingsModal();
 
+  // Persistent "Đang tóm tắt..." banner — lives outside root so it survives
+  // the wholesale root.innerHTML='' re-renders. Toggled via display, never
+  // re-created, so flipping summarizingJobId on/off doesn't trigger a
+  // full-panel rebuild (and a second re-mount of qaThread).
+  const bannerEl = document.createElement('div');
+  bannerEl.className = 'detail__banner detail__banner--summarizing';
+  bannerEl.style.display = 'none';
+  bannerEl.innerHTML = `<img class="detail__banner-loader" src="/loading/cat-loader.gif" alt=""> Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)`;
+  root.parentNode.insertBefore(bannerEl, root.nextSibling);
+
   // Per-job UI state lives outside the store so re-renders keep current tab.
   const ui = new Map(); // jobId -> { activeTab }
 
@@ -169,11 +179,19 @@ export function mountDetail() {
     // during the audio-fetch phase (the throttled step callback updates
     // ~once per 2s; without this, the detail's step text would go stale
     // whenever the throttled emit happens to land between progress changes).
-    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}|${state.summarizingJobId || 'null'}`;
+    // summarizingJobId is intentionally NOT in the key — it drives a
+    // persistent sibling banner (bannerEl) toggled outside root, so flipping
+    // it shouldn't force a full panel rebuild.
+    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}`;
     if (renderKey === lastRenderKey) return;
     lastRenderKey = renderKey;
 
     root.innerHTML = '';
+
+    // Toggle the persistent banner sibling (defined in mountDetail). No DOM
+    // rebuild — just a display flip. Banner stays put across every re-render.
+    const summarizingSelf = state.summarizingJobId === fullJob.id;
+    bannerEl.style.display = summarizingSelf ? '' : 'none';
 
     // Title + meta
     const titleRow = document.createElement('div');
@@ -209,17 +227,6 @@ export function mountDetail() {
     const progressBlock = renderProgress(fullJob);
     const meta = progressBlock || `<div class="detail__meta">Trạng thái: ${escapeHtml(fullJob.status)} · ${fullJob.progress || 0}%${fullJob.playlistName ? ` · ${escapeHtml(fullJob.playlistName)}` : ''}</div>`;
     root.insertAdjacentHTML('beforeend', meta);
-
-    // Show a stable "Đang tóm tắt..." banner on every tab while a
-    // summarize call is in flight for this job. Driven off the store so
-    // it survives tab switches / re-renders.
-    const summarizingSelf = state.summarizingJobId === fullJob.id;
-    if (summarizingSelf) {
-      const banner = document.createElement('div');
-      banner.className = 'detail__banner detail__banner--summarizing';
-      banner.innerHTML = `<img class="detail__banner-loader" src="/loading/cat-loader.gif" alt=""> Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)`;
-      root.appendChild(banner);
-    }
 
     // Playlist roots have children — they represent a whole playlist, not a single
     // video, so detail panel shouldn't show "(trống)" transcript.
@@ -533,25 +540,30 @@ export function mountDetail() {
             signal: controller.signal,
           });
 
-          // Persist summary to the server (server is source of truth).
-          // store.saveSummaryLocal awaits api.patchJob and throws on error,
-          // so a server rejection (e.g. SUMMARY_TOO_LARGE) surfaces here.
+          // Persist summary + suggested-questions to the server
+          // concurrently. Both server-side PATCHes run in the same JS frame,
+          // so the two SSE pushes land close together and the existing
+          // RAF coalesce in the store subscriber collapses both _emit()s
+          // into ONE renderState(state) call. The user sees summary +
+          // suggested appear together, not as two separate paints.
           const summarizedAt = Date.now();
           ui.get(fullJob.id).activeTab = 'summary';
-          await store.saveSummaryLocal(fullJob.id, {
-            summary,
-            summaryModel: model,
-            summaryPrompt: chosenPromptName,
-            summarizedAt,
-          });
-
-          // Generate suggested questions in the background and persist.
-          try {
-            const qs = await sc.generateSuggestedQuestions({ summary });
-            await store.saveSuggestedLocal(fullJob.id, qs);
-          } catch (err) {
-            console.warn('Suggested-questions generation failed:', err.message);
-          }
+          await Promise.all([
+            store.saveSummaryLocal(fullJob.id, {
+              summary,
+              summaryModel: model,
+              summaryPrompt: chosenPromptName,
+              summarizedAt,
+            }),
+            sc.generateSuggestedQuestions({ summary })
+              .then((qs) => store.saveSuggestedLocal(fullJob.id, qs))
+              .catch((err) => {
+                // Best-effort: a failed suggestion LLM call shouldn't
+                // abort the summary that already succeeded above.
+                console.warn('Suggested-questions generation failed:', err.message);
+                return null;
+              }),
+          ]);
         } catch (err) {
           const code = err.code || (err.body && err.body.code);
           if (code === 'NO_API_KEY') {
@@ -590,6 +602,7 @@ export function mountDetail() {
       unsub();
       window.removeEventListener('prompt-config-changed', onPromptConfigChanged);
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (bannerEl.parentNode) bannerEl.parentNode.removeChild(bannerEl);
     },
   };
 }
