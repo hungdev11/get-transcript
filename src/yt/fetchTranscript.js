@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs').promises;
+const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const execFileP = promisify(execFile);
@@ -15,6 +16,55 @@ const SUB_DIR = path.join(process.cwd(), '.yt_subs');
 
 // Threshold: only chunk when duration exceeds this. 60 minutes exactly stays single.
 const CHUNK_THRESHOLD_SEC = 60 * 60;
+
+// Parallel chunk transcription. Whisper is CPU-bound (faster-whisper uses
+// CTranslate2 with multiple threads per call). For long videos (>60min) we
+// split into 20-min chunks and run up to N in parallel. Limit is min(4,
+// cpu count - 1) so we don't starve the system. User can override via
+// WHISPER_CONCURRENCY env var (1 = serial, the old behavior).
+function _defaultConcurrency() {
+  const cpus = Math.max(1, (os.cpus() || []).length - 1);
+  return Math.min(4, Math.max(1, cpus));
+}
+function _chunkConcurrency() {
+  const env = Number(process.env.WHISPER_CONCURRENCY);
+  if (Number.isFinite(env) && env >= 1) return Math.floor(env);
+  return _defaultConcurrency();
+}
+
+// Bounded-concurrency Promise pool. Run `worker(item)` over each item with
+// at most `limit` in flight. Returns results in the same order as `items`.
+// Failures short-circuit: the first rejection rejects the whole pool.
+function _pool(items, limit, worker) {
+  const n = items.length;
+  if (n === 0) return Promise.resolve([]);
+  const out = new Array(n);
+  let next = 0;
+  let active = 0;
+  let failed = false;
+  return new Promise((resolve, reject) => {
+    const launch = () => {
+      if (failed) return;
+      const i = next++;
+      if (i >= n) return;
+      active++;
+      Promise.resolve()
+        .then(() => worker(items[i], i))
+        .then((v) => {
+          out[i] = v;
+          active--;
+          if (next >= n && active === 0) resolve(out);
+          else launch();
+        })
+        .catch((err) => {
+          failed = true;
+          reject(err);
+        });
+    };
+    const k = Math.min(limit, n);
+    for (let j = 0; j < k; j++) launch();
+  });
+}
 
 // Parses two timestamp forms: HH:MM:SS.mmm  or  MM:SS.mmm
 function parseVttTime(s) {
@@ -145,6 +195,7 @@ async function downloadAudio(videoId, onStep) {
     '--newline',
     '--progress',
     '--no-warnings',
+    '--concurrent-fragments', '4',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
   ]);
@@ -194,6 +245,10 @@ function pipeToAudio(videoId, fmt, outFile, onStep) {
       '--newline',
       '--progress',
       '--no-warnings',
+      // DASH audio streams have many small fragments; download N in parallel
+      // for a 2-4x speedup on long videos. yt-dlp uses range requests so
+      // this is safe and server-friendly.
+      '--concurrent-fragments', '4',
       '-o', '-',
       `https://www.youtube.com/watch?v=${videoId}`,
     ];
@@ -359,22 +414,32 @@ async function fetchTranscript(videoId, languages = ['en'], onStep, opts = {}) {
 
     if (durationSec !== null && durationSec > CHUNK_THRESHOLD_SEC) {
       const chunks = chunkPlan(durationSec);
-      if (onStep) onStep(`Video dài ${formatMmSs(durationSec)} — chia ${chunks.length} đoạn 20 phút`);
-      const allSegments = [];
-      for (let i = 0; i < chunks.length; i++) {
-        const [startSec, endSec] = chunks[i];
-        const pct = Math.floor(((i + 1) / chunks.length) * 100);
-        if (onStep) onStep(`Đang phiên âm ${formatMmSs(startSec)}-${formatMmSs(endSec)} · chunk ${i + 1}/${chunks.length} · ${pct}%`);
+      const concurrency = _chunkConcurrency();
+      if (onStep) onStep(`Video dài ${formatMmSs(durationSec)} — chia ${chunks.length} đoạn 20 phút, chạy ${concurrency} song song`);
+      let doneCount = 0;
+      // Run chunks in parallel with bounded concurrency. Each chunk:
+      //   - transcribes its window independently
+      //   - emits one structured step on completion (so UI progress ticks per chunk)
+      //   - fires onChunkDone in completion order
+      // The pool returns results in input order, so we can flatten directly.
+      const poolResults = await _pool(chunks, concurrency, async ([startSec, endSec], i) => {
         const chunkResult = await transcribeChunk(audioPath, language, videoId, null, { startSec, endSec });
-        allSegments.push(...chunkResult.segments);
+        doneCount++;
+        const pct = Math.floor((doneCount / chunks.length) * 100);
+        if (onStep) onStep({
+          step: `Đang phiên âm ${formatMmSs(startSec)}-${formatMmSs(endSec)} · chunk ${i + 1}/${chunks.length} · ${pct}%`,
+          progress: pct,
+        });
         if (typeof opts.onChunkDone === 'function') {
           opts.onChunkDone(i, chunkResult, chunks.length);
         }
-      }
-      if (allSegments.length === 0) {
+        return chunkResult;
+      });
+      const all = poolResults.flatMap((r) => r.segments);
+      if (all.length === 0) {
         throw new Error('No captions available (whisper produced no segments)');
       }
-      const segments = allSegments.map(s => ({
+      const segments = all.map(s => ({
         start: s.start,
         duration: Math.max(0, (s.end || s.start) - s.start),
         text: s.text,

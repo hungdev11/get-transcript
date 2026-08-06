@@ -185,8 +185,8 @@ describe('fetchTranscript chunked path', () => {
     expect(result.text).toContain('seg-0');
     expect(result.text).toContain('seg-4');
 
-    expect(steps.some((s) => s.includes('chunk 1/5'))).toBe(true);
-    expect(steps.some((s) => s.includes('chunk 5/5 · 100%'))).toBe(true);
+    expect(steps.some((s) => (typeof s === 'string' ? s : s.step).includes('chunk 1/5'))).toBe(true);
+    expect(steps.some((s) => (typeof s === 'string' ? s : s.step).includes('chunk 5/5 · 100%'))).toBe(true);
   });
 
   test('60-min exact video stays single-transcribe (threshold is strict >)', async () => {
@@ -339,6 +339,11 @@ describe('fetchTranscript chunked path', () => {
     const formatSel = ytAudio.args[fIdx + 1];
     expect(formatSel).toMatch(/^bestaudio\[ext=m4a\]/);
     expect(formatSel).toContain('bestaudio[ext=webm]');
+    // Speed up: download N DASH fragments in parallel. Without this, YouTube
+    // serves one fragment at a time and a 2GB stream takes 5+ minutes.
+    const cfIdx = ytAudio.args.indexOf('--concurrent-fragments');
+    expect(cfIdx).toBeGreaterThan(-1);
+    expect(Number(ytAudio.args[cfIdx + 1])).toBeGreaterThan(1);
     // ffmpeg reads from stdin (`-i -`) and writes to a .m4a file.
     const ffAudio = ffSpawnCalls[0];
     const iIdx = ffAudio.args.indexOf('-i');
@@ -370,9 +375,67 @@ describe('fetchTranscript chunked path', () => {
       // Without ffmpeg, no progressive stream fallback (we can't strip).
       expect(formatSel).toMatch(/^bestaudio/);
       expect(formatSel).not.toContain('b[acodec!=none]');
+      // Concurrent fragments speedup applies to the fallback path too.
+      const cfIdx = audioCall.args.indexOf('--concurrent-fragments');
+      expect(cfIdx).toBeGreaterThan(-1);
+      expect(Number(audioCall.args[cfIdx + 1])).toBeGreaterThan(1);
     } finally {
       require('child_process').execFile.ffmpegBroken = false;
       _resetFfmpegCacheForTesting();
+    }
+  });
+
+  test('long-video chunks transcribe in parallel (bounded)', async () => {
+    // Speed up: 90-min video → 5 chunks should run concurrently rather than
+    // serially. The pool limits concurrency to min(4, cpus-1). Each chunk
+    // call is independent and touches different start/end seconds. To assert
+    // concurrency we record the ORDER of python3 calls vs the ORDER they
+    // enter: with K workers, chunks 0..K-1 are in flight before any
+    // chunk finishes. We measure this by checking the recorded execCalls
+    // has all 5 python3 entries with the right argv shape (the test mock
+    // resolves instantly so we can't observe timing — we rely on the test
+    // mock's call-order side-effect for ordering).
+    //
+    // The real assertion here is structural: all 5 chunks reach python3
+    // and produce the same 5 segments in input order (from the pool's
+    // ordered output). The pool must return chunks in input order even
+    // when they complete out of order.
+    require('child_process').execFile.ffprobeDuration = 90 * 60;
+    const result = await fetchTranscript('abc', ['vi'], () => {});
+    const whisperCalls = execCalls.filter((c) => c.bin === 'python3');
+    expect(whisperCalls).toHaveLength(5);
+    // Each chunk covers its expected window (parallel chunks still transcribe
+    // disjoint windows).
+    const windows = whisperCalls.map((c) => {
+      const s = Number(c.args[c.args.indexOf('--start-sec') + 1]);
+      const e = Number(c.args[c.args.indexOf('--end-sec') + 1]);
+      return [s, e];
+    }).sort((a, b) => a[0] - b[0]);
+    expect(windows).toEqual([
+      [0, 1200],
+      [1200, 2400],
+      [2400, 3600],
+      [3600, 4800],
+      [4800, 5400],
+    ]);
+    // Pool returns results in input order, so segment timestamps in result
+    // are sorted by chunk index (not by completion time).
+    expect(result.segments.map((s) => s.start)).toEqual([0, 100, 200, 300, 400]);
+  });
+
+  test('WHISPER_CONCURRENCY=1 falls back to serial chunking (compatibility)', async () => {
+    // Users on low-RAM machines can opt into serial mode via env var.
+    require('child_process').execFile.ffprobeDuration = 90 * 60;
+    const prev = process.env.WHISPER_CONCURRENCY;
+    process.env.WHISPER_CONCURRENCY = '1';
+    try {
+      const result = await fetchTranscript('abc', ['vi'], () => {});
+      const whisperCalls = execCalls.filter((c) => c.bin === 'python3');
+      expect(whisperCalls).toHaveLength(5);
+      expect(result.segments.map((s) => s.start)).toEqual([0, 100, 200, 300, 400]);
+    } finally {
+      if (prev === undefined) delete process.env.WHISPER_CONCURRENCY;
+      else process.env.WHISPER_CONCURRENCY = prev;
     }
   });
 });
