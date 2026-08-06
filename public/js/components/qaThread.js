@@ -17,6 +17,7 @@ import * as sc from '../summarize-client.mjs';
 import { renderMarkdown } from './markdown.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
+import { withButtonLoading } from './loading.js';
 
 // jobId -> array of {role: 'user'|'model', text, ts}
 const qnaThreads = new Map();
@@ -61,25 +62,27 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   };
 
   const renderRegenerateBtn = () => {
+    // Remove existing regenerate btn if any (so we don't stack duplicates)
+    const old = sugWrap.querySelector('.qa__regen');
+    if (old) old.remove();
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'qa__regen';
     btn.textContent = '↻ Gợi ý câu hỏi khác';
     btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = 'Đang tạo gợi ý...';
-      try {
-        const qs = await sc.generateSuggestedQuestions({ summary });
-        qnaSuggestions.set(job.id, qs);
-        job.suggestedQuestions = qs;
-        renderSuggestions(qs);
-        if (onQuestionsUpdated) onQuestionsUpdated(qs);
-        renderRegenerateBtn();
-      } catch (err) {
-        alert('Không tạo được gợi ý: ' + err.message);
-        btn.disabled = false;
-        btn.textContent = '↻ Gợi ý câu hỏi khác';
-      }
+      await withButtonLoading(btn, async () => {
+        try {
+          const qs = await sc.generateSuggestedQuestions({ summary });
+          qnaSuggestions.set(job.id, qs);
+          job.suggestedQuestions = qs;
+          renderSuggestions(qs);
+          if (onQuestionsUpdated) onQuestionsUpdated(qs);
+          // re-mount btn so it's a fresh element (text restored)
+          renderRegenerateBtn();
+        } catch (err) {
+          alert('Không tạo được gợi ý: ' + err.message);
+        }
+      }, { label: 'Đang tạo gợi ý...', keepText: false });
     });
     sugWrap.appendChild(btn);
   };
@@ -194,7 +197,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       return;
     }
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Đang hỏi...';
+    submitBtn.innerHTML = `<img src="/loading/cat-loader.gif" class="btn-loader" alt="">Đang hỏi...`;
     const history = qnaThreads.get(job.id) || [];
     try {
       const { answer, history: newHistory } = await sc.askQuestion({
@@ -222,6 +225,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       }
     } finally {
       submitBtn.disabled = false;
+      submitBtn.innerHTML = '';
       submitBtn.textContent = 'Hỏi';
     }
   });
