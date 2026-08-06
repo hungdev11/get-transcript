@@ -1541,16 +1541,17 @@ body {
   color: var(--text-tertiary, #999);
   font-style: italic;
   text-align: center;
-  margin: 32px 0 24px;
+  margin: 48px 0 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
+  min-height: 160px;
 }
 .detail__partial-empty-loader {
-  width: 48px;
-  height: 48px;
+  width: 64px;
+  height: 64px;
   flex: 0 0 auto;
   vertical-align: middle;
 }
