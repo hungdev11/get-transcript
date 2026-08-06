@@ -130,7 +130,7 @@ async function downloadAudio(videoId, onStep) {
     : 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best';
   if (hasFfmpeg) {
     try {
-      await pipeToAudio(videoId, fmt, outFile);
+      await pipeToAudio(videoId, fmt, outFile, onStep);
       return outFile;
     } catch (err) {
       console.warn(`pipeToAudio failed for ${videoId}: ${err.message}. Falling back to file download.`);
@@ -144,6 +144,8 @@ async function downloadAudio(videoId, onStep) {
   await runYtDlp([
     '--no-playlist',
     '-f', fmt,
+    '--newline',
+    '--progress',
     '--no-warnings',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
@@ -159,16 +161,40 @@ async function downloadAudio(videoId, onStep) {
   throw new Error('No audio downloaded');
 }
 
+// Parse yt-dlp's progress line for ETA. Line shape (with --newline --progress):
+//   [download]  20.7% of 614.43KiB at 12.87MiB/s ETA 00:00
+//   [download]  45.0% of 1.20GiB at 8.50MiB/s ETA 02:30
+//   [download]  12.0% of 4.10GiB at 5.00MiB/s ETA 1:23:45
+// Returns { pct, totalBytes, speed, etaSeconds } or null if not a progress line.
+let _progressRe = /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?([\d.]+)(KiB|MiB|GiB)\s+at\s+([\d.]+)(KiB|MiB|GiB)\/s\s+ETA\s+(?:(\d+):)?(\d+):(\d{2})/;
+function parseYtDlpProgress(line) {
+  const m = _progressRe.exec(line);
+  if (!m) return null;
+  const unit = { KiB: 1024, MiB: 1024 * 1024, GiB: 1024 * 1024 * 1024 };
+  const totalBytes = parseFloat(m[2]) * unit[m[3]];
+  const speed = parseFloat(m[4]) * unit[m[5]]; // bytes/sec
+  // ETA is HH:MM:SS or MM:SS. m[6] is optional hours; m[7] = MM; m[8] = SS.
+  const hours = m[6] ? Number(m[6]) : 0;
+  const minutes = Number(m[7]);
+  const seconds = Number(m[8]);
+  const etaSeconds = hours * 3600 + minutes * 60 + seconds;
+  return { pct: parseFloat(m[1]), totalBytes, speed, etaSeconds };
+}
+
 // Pipe yt-dlp stdout → ffmpeg stdin → audio-only m4a file.
 // This avoids creating an intermediate video file on disk. Without the pipe,
 // a 40h video would briefly consume ~50GB of disk (mp4), then strip to ~1.5GB
 // (m4a). With the pipe, only the final m4a is ever written.
-function pipeToAudio(videoId, fmt, outFile) {
+// onStep callback receives progress updates; throttled to one per 2s to avoid
+// spamming the UI.
+function pipeToAudio(videoId, fmt, outFile, onStep) {
   return new Promise((resolve, reject) => {
     const ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp';
     const ytArgs = [
       '--no-playlist',
       '-f', fmt,
+      '--newline',
+      '--progress',
       '--no-warnings',
       '-o', '-',
       `https://www.youtube.com/watch?v=${videoId}`,
@@ -185,7 +211,34 @@ function pipeToAudio(videoId, fmt, outFile) {
     const ff = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
     let ytStderr = '';
     let ffStderr = '';
-    yt.stderr.on('data', (d) => { ytStderr += d.toString(); });
+    let lastStepMs = 0;
+    let lastPct = -1;
+    // yt-dlp emits progress on stderr (one line at a time with --newline).
+    // Buffer partial lines because stderr chunks may split mid-line.
+    let stderrBuf = '';
+    yt.stderr.on('data', (d) => {
+      const text = stderrBuf + d.toString();
+      stderrBuf = '';
+      const lines = text.split(/\r?\n/);
+      // Last "line" may be incomplete; keep it buffered for next chunk.
+      stderrBuf = lines.pop();
+      for (const line of lines) {
+        ytStderr += line + '\n';
+        if (!onStep) continue;
+        const p = parseYtDlpProgress(line);
+        if (!p) continue;
+        // Throttle: emit only on percent change OR every 2s.
+        const now = Date.now();
+        const pctChanged = Math.floor(p.pct) !== Math.floor(lastPct);
+        const timeElapsed = now - lastStepMs > 2000;
+        if (!pctChanged && !timeElapsed) continue;
+        lastPct = p.pct;
+        lastStepMs = now;
+        const eta = p.etaSeconds > 0 ? formatMmSs(p.etaSeconds) : '?';
+        const mb = (p.totalBytes / 1024 / 1024).toFixed(1);
+        onStep(`Đang tải audio... ${p.pct.toFixed(1)}% (${mb} MB) — còn khoảng ${eta}`);
+      }
+    });
     ff.stderr.on('data', (d) => { ffStderr += d.toString(); });
     yt.on('error', (err) => reject(new Error(`yt-dlp spawn failed: ${err.message}`)));
     ff.on('error', (err) => reject(new Error(`ffmpeg spawn failed: ${err.message}`)));

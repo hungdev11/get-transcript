@@ -90,6 +90,8 @@ jest.mock('child_process', () => {
   // spawn() mock for the pipe-to-ffmpeg path. Returns a fake child that
   // emits close(0) on the next tick so the Promise resolves. If ffmpeg or
   // yt-dlp is "broken" (mock.spawnBroken), emit an error instead.
+  // If mock.spawnStderrLines is set, push those lines to the yt-dlp child
+  // stderr (used for ETA progress tests).
   const { PassThrough, EventEmitter } = require('stream');
   const spawnMock = (bin, args, opts) => {
     execCalls.push({ bin, args });
@@ -97,6 +99,11 @@ jest.mock('child_process', () => {
     proc.stdout = new PassThrough();
     proc.stderr = new PassThrough();
     proc.stdin = new PassThrough();
+    // Push configured stderr lines to the yt-dlp child (not ffmpeg).
+    if (bin === 'yt-dlp' && Array.isArray(mock.spawnStderrLines) && mock.spawnStderrLines.length > 0) {
+      const payload = mock.spawnStderrLines.join('\n') + '\n';
+      setImmediate(() => proc.stderr.write(payload));
+    }
     // Auto-finish: emit close(0) on next tick. Test can intercept via
     // mock.spawnBroken (emits error) or by listening to the 'close' event.
     setImmediate(() => {
@@ -276,6 +283,31 @@ describe('fetchTranscript chunked path', () => {
     require('child_process').execFile.ffprobeDuration = 20 * 60;
     const result = await fetchTranscript('abc', ['vi'], () => {});
     expect(result.segments).toBeDefined();
+  });
+
+  test('audio download emits ETA step callback (regression: long videos)', async () => {
+    // For long videos, the audio download phase can take 10+ minutes. Without
+    // ETA feedback, the UI looks frozen. Verify the step callback receives
+    // progress updates with percentage + ETA when yt-dlp emits progress lines.
+    require('child_process').execFile.ffprobeDuration = 20 * 60;
+    const steps = [];
+    // Simulate yt-dlp emitting progress lines on stderr.
+    require('child_process').execFile.spawnStderrLines = [
+      '[download]  10.0% of 614.43KiB at 4.26MiB/s ETA 00:02',
+      '[download]  50.0% of 614.43KiB at 8.67MiB/s ETA 00:01',
+      '[download]  90.0% of 614.43KiB at 12.87MiB/s ETA 00:00',
+    ];
+    try {
+      await fetchTranscript('abc', ['vi'], (s) => steps.push(s));
+      // The ETA step should appear at least once. The first step is "Đang tải
+      // audio..." (no ETA yet), and subsequent steps include the ETA.
+      const etasteps = steps.filter((s) => s.includes('còn khoảng'));
+      expect(etasteps.length).toBeGreaterThan(0);
+      // The ETA step should include a percentage.
+      expect(etasteps.some((s) => /\d+\.\d+%/.test(s))).toBe(true);
+    } finally {
+      require('child_process').execFile.spawnStderrLines = null;
+    }
   });
 
   test('audio download uses pipe: yt-dlp spawn → ffmpeg spawn (no intermediate mp4)', async () => {
