@@ -107,8 +107,15 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     const step = job.step || STATUS_LABEL[job.status] || job.status;
     const text = document.createElement('span');
     text.className = 'job-item__progress-text';
-    text.textContent = `${step} · ${job.progress || 0}%` +
-      (job.etaSeconds !== undefined ? ` · ${formatEta(job.etaSeconds)}` : '');
+    // The step text already includes percentage + ETA (e.g. "Đang tải
+    // audio... 50.0% (2068.5 MB) — còn khoảng 02:30"). Don't append another
+    // percentage — that produced "50.0% ... 50.0%" on long videos.
+    // Append ETA only when it's NOT already in the step text.
+    const stepHasEta = /còn khoảng|phút còn lại|giây còn lại|Đang ước lượng/i.test(step);
+    const etaSuffix = !stepHasEta && job.etaSeconds !== undefined
+      ? ` · ${formatEta(job.etaSeconds)}`
+      : '';
+    text.textContent = `${step}${etaSuffix}`;
     meta.appendChild(text);
     li.appendChild(meta);
     // Spinner on the right side while the job is actively running.
@@ -127,6 +134,9 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     if (job.status === 'error' && job.error) {
       meta.textContent = `Lỗi: ${truncate(job.error, 80)}`;
       meta.title = job.error;
+    } else if (job.status === 'blocked') {
+      const waited = job.error && job.error.includes('đợi 30s') ? ' (đợi ~30s)' : '';
+      meta.textContent = `${STATUS_LABEL[job.status] || job.status}${waited}`;
     } else {
       meta.textContent = STATUS_LABEL[job.status] || job.status;
     }

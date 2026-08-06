@@ -203,10 +203,35 @@ export function mountDetail() {
     root.innerHTML = '';
 
     // Title + meta
+    const titleRow = document.createElement('div');
+    titleRow.className = 'detail__title-row';
     const h2 = document.createElement('h2');
     h2.className = 'detail__title';
     h2.textContent = fullJob.title || fullJob.url;
-    root.appendChild(h2);
+    titleRow.appendChild(h2);
+    // Copy URL button. Only show when we have a URL (always for video jobs).
+    if (fullJob.url) {
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'detail__copy-url';
+      copyBtn.textContent = '📋 Copy link';
+      copyBtn.title = 'Sao chép liên kết YouTube';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(fullJob.url);
+          copyBtn.textContent = '✓ Đã copy';
+          copyBtn.classList.add('detail__copy-url--done');
+          setTimeout(() => {
+            copyBtn.textContent = '📋 Copy link';
+            copyBtn.classList.remove('detail__copy-url--done');
+          }, 1500);
+        } catch (err) {
+          copyBtn.textContent = '✗ Lỗi';
+          setTimeout(() => { copyBtn.textContent = '📋 Copy link'; }, 1500);
+        }
+      });
+      titleRow.appendChild(copyBtn);
+    }
+    root.appendChild(titleRow);
 
     const progressBlock = renderProgress(fullJob);
     const meta = progressBlock || `<div class="detail__meta">Trạng thái: ${escapeHtml(fullJob.status)} · ${fullJob.progress || 0}%${fullJob.playlistName ? ` · ${escapeHtml(fullJob.playlistName)}` : ''}</div>`;
@@ -613,6 +638,33 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Render a small row of phase chips: Tải xuống / Phiên âm / Hoàn thành.
+// The active phase is highlighted. Helps the user understand WHICH step is
+// running during long videos (where the progress bar alone is abstract).
+function renderPhaseChips(job) {
+  const progress = Math.max(0, Math.min(100, Number(job.progress || 0)));
+  // Phase boundaries, matching the worker's _transition calls:
+  //   0-30:  pre-fetch (expand + wait + fetchinit)
+  //   30-60: download audio (yt-dlp)
+  //   60-90: transcribe chunks (whisper)
+  //   90-100: write file
+  // We use 4 chips with simple labels.
+  const phases = [
+    { name: 'Tải audio', range: [0, 60] },
+    { name: 'Phiên âm', range: [60, 90] },
+    { name: 'Lưu file', range: [90, 100] },
+  ];
+  const chips = phases.map((p) => {
+    const active = progress >= p.range[0] && progress < p.range[1];
+    const done = progress >= p.range[1];
+    const cls = done ? 'detail__phase detail__phase--done' :
+      active ? 'detail__phase detail__phase--active' :
+      'detail__phase';
+    return `<span class="${cls}">${p.name}</span>`;
+  }).join('<span class="detail__phase-sep">›</span>');
+  return `<div class="detail__phases">${chips}</div>`;
+}
+
 function renderProgress(job) {
   // Returns inner HTML for the progress + ETA block when job is in-progress.
   // Returns null when status is terminal (done/error/blocked) — caller renders the appropriate terminal block instead.
@@ -624,10 +676,12 @@ function renderProgress(job) {
   const eta = escapeHtml(formatEta(job.etaSeconds));
   // Spinner on the right side during the download + whisper phases. Hides
   // when the job is done / error / blocked (terminal states render their
-  // own block). Also hides during 'waiting' (a 1-2s sleep before fetch) —
-  // keeps the spinner visible while any progress is being made.
+  // own block).
   const showSpinner = !['done', 'error', 'blocked'].includes(job.status);
   const spinner = showSpinner ? '<span class="detail__progress-spinner" aria-label="Đang xử lý"></span>' : '';
+  // Phase indicators: small chips showing which pipeline stage the job is in.
+  // These are visual cues only — the underlying bar reflects actual progress.
+  const phaseHtml = renderPhaseChips(job);
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
     : `<p class="detail__partial-empty">Đang chờ dữ liệu...</p>`;
@@ -636,6 +690,7 @@ function renderProgress(job) {
       <div class="detail__progress-label"><span class="detail__progress-text">${step}</span>${spinner}</div>
       <div class="progress-bar"><div class="progress-bar__fill" style="width:${progress}%"></div></div>
       <div class="detail__progress-eta">${eta}</div>
+      ${phaseHtml}
     </div>
     <div class="detail__partial">${partial}</div>
   `;

@@ -45,3 +45,34 @@ describe('detail progress spinner (component contract)', () => {
     expect(showSpinner('blocked')).toBe(false);
   });
 });
+
+// Phase chip logic. Lock the chip boundaries so they're easy to reason
+// about — the 60/90 split matches the worker's _transition calls
+// (30-60 = audio download, 60-90 = whisper chunks, 90-100 = file write).
+describe('detail phase chips (component contract)', () => {
+  // Mirror of renderPhaseChips in detail.js.
+  const phaseFor = (progress) => {
+    if (progress >= 90) return 'Lưu file';
+    if (progress >= 60) return 'Phiên âm';
+    return 'Tải audio';
+  };
+
+  test('progress 0% → Tải audio (active)', () => {
+    expect(phaseFor(0)).toBe('Tải audio');
+  });
+  test('progress 45% → Tải audio (still downloading)', () => {
+    expect(phaseFor(45)).toBe('Tải audio');
+  });
+  test('progress 60% → Phiên âm (transition)', () => {
+    expect(phaseFor(60)).toBe('Phiên âm');
+  });
+  test('progress 75% → Phiên âm (transcribing)', () => {
+    expect(phaseFor(75)).toBe('Phiên âm');
+  });
+  test('progress 90% → Lưu file (final write)', () => {
+    expect(phaseFor(90)).toBe('Lưu file');
+  });
+  test('progress 100% → Lưu file (would be done phase anyway)', () => {
+    expect(phaseFor(100)).toBe('Lưu file');
+  });
+});

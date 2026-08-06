@@ -324,6 +324,15 @@ body {
 .job-item__status-queued { color: var(--text-muted); }
 .job-item__status-error { color: var(--error); }
 .job-item__status-blocked, .job-item__status-waiting { color: var(--warning); }
+/* Subtle pulse for the blocked icon so the user can see the job is waiting
+   (not stuck). The pulse keeps the color visible but changes opacity. */
+.job-item__status-blocked, .job-item__status-waiting {
+  animation: blocked-pulse 2s ease-in-out infinite;
+}
+@keyframes blocked-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
 
 .job-item__progress {
   margin-top: 4px;
@@ -1450,6 +1459,68 @@ body {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.detail__phases {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary, #999);
+  flex-wrap: wrap;
+}
+.detail__phase {
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: var(--bg-tertiary, #f0f0f0);
+  color: var(--text-tertiary, #999);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.detail__phase--active {
+  background: var(--accent-bg, #dbeafe);
+  color: var(--accent-color, #1d4ed8);
+  font-weight: 600;
+}
+.detail__phase--done {
+  background: var(--success-bg, #d1fae5);
+  color: var(--success, #065f46);
+}
+.detail__phase-sep {
+  color: var(--text-tertiary, #999);
+  font-weight: 400;
+}
+.detail__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.detail__title-row .detail__title {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.detail__copy-url {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: var(--bg-secondary, #fafafa);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-secondary, #666);
+  transition: all 0.15s;
+}
+.detail__copy-url:hover {
+  background: var(--bg-hover, #f0f0f0);
+  color: var(--text-primary, #111);
+}
+.detail__copy-url--done {
+  background: var(--success-bg, #d1fae5);
+  color: var(--success, #065f46);
+  border-color: var(--success, #10b981);
 }
 .detail__progress-spinner {
   flex: 0 0 auto;
