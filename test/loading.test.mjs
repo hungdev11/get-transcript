@@ -129,6 +129,108 @@ describe('withButtonLoading', () => {
 
     await task;
   });
+
+  it('visibility hidden adds "tab ẩn" suffix to label', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    let resolveDone;
+    const blocker = new Promise((r) => { resolveDone = r; });
+
+    const btn = makeButton('Click me');
+    const task = withButtonLoading(btn, async () => {
+      // Mid-flight: tab goes hidden
+      fakeDoc.visibilityState = 'hidden';
+      fakeDoc.fire('visibilitychange');
+      return blocker;
+    }, { label: 'Đang làm...' });
+
+    // Yield so the handler inside asyncFn runs and fires visibilitychange
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(btn.innerHTML).toContain('Đang xử lý (tab ẩn)...');
+    expect(btn.innerHTML).not.toContain('Đang làm...');
+
+    // Listener should still be active (loading in flight)
+    expect(fakeDoc.listeners.visibilitychange).toHaveLength(1);
+
+    resolveDone('ok');
+    await task;
+
+    // After completion, listener removed
+    expect(fakeDoc.listeners.visibilitychange || []).toHaveLength(0);
+
+    // Post-completion fire should not change btn (no listener)
+    fakeDoc.fire('visibilitychange');
+    expect(btn.textContent).toBe('Click me');
+  });
+
+  it('visibility visible-after-hidden restores the loading label', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    let resolveDone;
+    const blocker = new Promise((r) => { resolveDone = r; });
+
+    const btn = makeButton('Click me');
+    const seen = [];
+    const task = withButtonLoading(btn, async () => {
+      // First: hidden → adds tab ẩn label
+      fakeDoc.visibilityState = 'hidden';
+      fakeDoc.fire('visibilitychange');
+      await new Promise((r) => setTimeout(r, 0));
+      seen.push(btn.innerHTML);
+      // Then: visible-after-hidden → restores original label
+      fakeDoc.visibilityState = 'visible';
+      fakeDoc.fire('visibilitychange');
+      return blocker;
+    }, { label: 'Đang làm...' });
+
+    // Yield so both events fire inside asyncFn
+    await new Promise((r) => setTimeout(r, 10));
+
+    // After the visible fire, the label must have transitioned:
+    // it must have contained "tab ẩn" at some point AND must be restored now.
+    expect(seen.some((h) => h.includes('tab ẩn'))).toBe(true);
+    expect(btn.innerHTML).toContain('Đang làm...');
+    expect(btn.innerHTML).not.toContain('tab ẩn');
+
+    resolveDone('ok');
+    const result = await task;
+    expect(result).toBe('ok');
+    expect(btn.textContent).toBe('Click me');
+  });
+
+  it('keepText: true ignores visibility-change events', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    let resolveDone;
+    const blocker = new Promise((r) => { resolveDone = r; });
+
+    const btn = makeButton('Đang hỏi...');
+    const task = withButtonLoading(btn, async () => {
+      // Listener IS registered (handler short-circuits on keepText)
+      expect(fakeDoc.listeners.visibilitychange).toHaveLength(1);
+      // Fire hidden — should NOT replace kept label with "tab ẩn"
+      fakeDoc.visibilityState = 'hidden';
+      fakeDoc.fire('visibilitychange');
+      return blocker;
+    }, { keepText: true });
+
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(btn.innerHTML).toContain('btn-loader');
+    expect(btn.textContent).toContain('Đang hỏi...');
+    expect(btn.innerHTML).not.toContain('tab ẩn');
+
+    resolveDone('ok');
+    await task;
+    expect(fakeDoc.listeners.visibilitychange || []).toHaveLength(0);
+  });
 });
 
 function makeButton(text) {
@@ -155,10 +257,23 @@ function makeFakeDocument() {
       if (i >= 0) this.children.splice(i, 1);
     },
   };
+  const listeners = {};
   return {
     body,
-    addEventListener() {},
-    removeEventListener() {},
+    visibilityState: 'visible',
+    listeners,
+    addEventListener(type, fn) {
+      (listeners[type] = listeners[type] || []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners[type];
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i !== -1) arr.splice(i, 1);
+    },
+    fire(type) {
+      for (const fn of (listeners[type] || []).slice()) fn();
+    },
     createElement(tag) {
       const el = {
         tag,
