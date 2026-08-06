@@ -243,4 +243,26 @@ describe('fetchTranscript chunked path', () => {
     const result = await fetchTranscript('abc', ['vi'], () => {});
     expect(result.segments).toBeDefined();
   });
+
+  test('audio format selector uses progressive stream first (regression: long videos)', async () => {
+    // YouTube caps DASH audio-only streams around 13h. For long videos the
+    // pure bestaudio/best selector downloads a truncated manifest. Fix:
+    // prefer the progressive (audio+video combined) stream which always
+    // covers the full timeline.
+    require('child_process').execFile.ffprobeDuration = 20 * 60;
+    await fetchTranscript('abc', ['vi'], () => {});
+
+    const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp');
+    // Audio call = has '-f' AND has '-o' AND does NOT have '--write-auto-sub'.
+    const audioCall = ytDlpCalls.find((c) => c.args.includes('-f') && c.args.includes('-o') && !c.args.includes('--write-auto-sub'));
+    expect(audioCall).toBeDefined();
+    const fIdx = audioCall.args.indexOf('-f');
+    const formatSel = audioCall.args[fIdx + 1];
+    // Progressive (audio+video combined) MUST come first so long videos don't
+    // get a truncated DASH audio-only stream.
+    expect(formatSel).toMatch(/^b\[/);
+    // Must not start with bare 'bestaudio/best' — that was the bug that
+    // truncated long videos to ~13h.
+    expect(formatSel).not.toMatch(/^bestaudio\/best$/);
+  });
 });

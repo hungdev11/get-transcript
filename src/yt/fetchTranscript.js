@@ -114,9 +114,15 @@ async function downloadAudio(videoId, onStep) {
   if (onStep) onStep('Đang tải audio...');
   await fs.mkdir(AUDIO_DIR, { recursive: true });
   const outTemplate = path.join(AUDIO_DIR, `${videoId}.%(ext)s`);
+  // Format note: YouTube serves long videos (>12-13h) as DASH with separate
+  // audio+video streams. The "bestaudio/best" selector picks one audio-only
+  // DASH manifest, which for long videos is often truncated (YouTube's audio
+  // manifests cap around 13h). Prefer the progressive (audio+video combined)
+  // stream which always covers the full timeline; fall back to bestaudio.
+  // Also exclude storyboards (sb0) which can match "best" for some videos.
   await runYtDlp([
     '--no-playlist',
-    '-f', 'bestaudio/best',
+    '-f', 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best',
     '--no-warnings',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
