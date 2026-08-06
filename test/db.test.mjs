@@ -67,13 +67,27 @@ function makeFakeIDB() {
   }
 
   function transaction(storeName, mode) {
-    return {
+    const tx = {
       objectStore(name) { return objectStore(name || storeName); },
-      // wrapper doesn't use tx-level events; expose them for completeness
+      // Backing Map so abort() / error can short-circuit pending requests.
+      _aborted: false,
+      _error: null,
+      abort(err) { tx._aborted = true; tx._error = err || new Error('aborted'); },
       oncomplete: null,
       onerror: null,
       onabort: null,
     };
+    // Defer oncomplete long enough for the wrapper's get/put pair to
+    // resolve. The wrapper's runTx chains:
+    //   Promise.resolve().then(fn) → fn awaits get → get.onsuccess →
+    //   fn awaits put → put.onsuccess → result set → oncomplete must
+    //   fire AFTER result is set.
+    // We use setTimeout(10ms) for a clean delay; microtask nesting
+    // proved brittle against the wrapper's exact microtask ordering.
+    setTimeout(() => {
+      if (!tx._aborted && tx.oncomplete) tx.oncomplete({ target: tx });
+    }, 10);
+    return tx;
   }
 
   function openDB(name, version) {

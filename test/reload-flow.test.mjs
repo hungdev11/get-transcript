@@ -39,11 +39,20 @@ function makeFakeIDB() {
       createIndex: () => {},
     };
   }
-  function transaction(storeName) {
-    return {
+  function transaction(storeName, mode) {
+    const tx = {
       objectStore(name) { return objectStore(name || storeName); },
+      _aborted: false,
+      _error: null,
+      abort(err) { tx._aborted = true; tx._error = err || new Error('aborted'); },
       oncomplete: null, onerror: null, onabort: null,
     };
+    // Fire oncomplete after a short delay so the wrapper's get/put pair
+    // resolves before oncomplete. Mirrors test/db.test.mjs's fake.
+    setTimeout(() => {
+      if (!tx._aborted && tx.oncomplete) tx.oncomplete({ target: tx });
+    }, 10);
+    return tx;
   }
   function openDB() {
     const idbOpenDBRequest = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
@@ -51,7 +60,7 @@ function makeFakeIDB() {
       idbOpenDBRequest.result = {
         objectStoreNames: { contains: (n) => stores.has(n) },
         createObjectStore: (n) => { getStore(n); return objectStore(n); },
-        transaction: (storeName, mode) => transaction(storeName),
+        transaction: (storeName, mode) => transaction(storeName, mode),
       };
       if (idbOpenDBRequest.onupgradeneeded) idbOpenDBRequest.onupgradeneeded({ target: idbOpenDBRequest });
       if (idbOpenDBRequest.onsuccess) idbOpenDBRequest.onsuccess({ target: idbOpenDBRequest });

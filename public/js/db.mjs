@@ -79,6 +79,47 @@ function reqToPromise(req) {
   });
 }
 
+/**
+ * Run a callback inside a `readwrite` transaction, awaiting its completion.
+ * The callback receives the object store and can issue multiple requests
+ * (get/put/delete) — they're all queued on the same transaction so the
+ * entire read-modify-write is atomic. The returned Promise resolves on the
+ * transaction's `oncomplete` so the next caller can't sneak in before the
+ * commit lands.
+ */
+function runTx(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(STORE, mode);
+    const store = t.objectStore(STORE);
+    let settled = false;
+    let result;
+    Promise.resolve()
+      .then(() => fn(store))
+      .then((r) => { result = r; })
+      .catch((err) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+        try { t.abort(); } catch {}
+      });
+    t.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    t.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(t.error || new Error('IDB tx failed'));
+    };
+    t.onabort = () => {
+      if (settled) return;
+      settled = true;
+      reject(t.error || new Error('IDB tx aborted'));
+    };
+  });
+}
+
 export async function getJob(id, idbFactory) {
   const db = await openDB(idbFactory);
   return reqToPromise(tx(db, 'readonly').get(id));
@@ -106,14 +147,19 @@ export async function listJobs(idbFactory) {
 /**
  * Merge a partial patch into the existing job record (read-modify-write).
  * Creates the record if it doesn't exist yet. Returns the merged record.
+ *
+ * The get + put run inside one transaction (via `runTx`) so the merge is
+ * atomic. Splitting them across separate transactions would risk a race
+ * where another tab writes after our get but before our put, losing data.
  */
 async function patchJob(id, patch, idbFactory) {
   const db = await openDB(idbFactory);
-  const store = tx(db, 'readwrite');
-  const existing = await reqToPromise(store.get(id));
-  const merged = { ...(existing || { id }), ...patch };
-  await reqToPromise(store.put(merged));
-  return merged;
+  return runTx(db, 'readwrite', async (store) => {
+    const existing = await reqToPromise(store.get(id));
+    const merged = { ...(existing || { id }), ...patch };
+    await reqToPromise(store.put(merged));
+    return merged;
+  });
 }
 
 export function patchJobSummary(id, { summary, summaryModel, summaryPrompt, summarizedAt, summaryError }, idbFactory) {
@@ -132,4 +178,20 @@ export function patchJobQa(id, { qaHistory }, idbFactory) {
 
 export function patchJobSuggested(id, { suggestedQuestions }, idbFactory) {
   return patchJob(id, { suggestedQuestions }, idbFactory);
+}
+
+/**
+ * Remove a list of fields from the stored job record (atomic get + put).
+ * Returns the cleaned record, or null if no record was stored.
+ */
+export async function cleanJob(id, fields, idbFactory) {
+  const db = await openDB(idbFactory);
+  return runTx(db, 'readwrite', async (store) => {
+    const existing = await reqToPromise(store.get(id));
+    if (!existing) return null;
+    const cleaned = { ...existing };
+    for (const k of fields) delete cleaned[k];
+    await reqToPromise(store.put(cleaned));
+    return cleaned;
+  });
 }

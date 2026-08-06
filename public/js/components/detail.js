@@ -5,7 +5,7 @@ import { mountPreviewModal } from './previewModal.js';
 import * as sc from '../summarize-client.mjs';
 import { mountSettingsModal } from './settingsModal.js';
 import { mountPromptSettingsModal } from './promptSettingsModal.js';
-import { mountQaThread } from './qaThread.js';
+import { mountQaThread, clearQaThreadCache } from './qaThread.js';
 import { renderMarkdown } from './markdown.js';
 import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
 import { formatEta } from '../util/formatEta.mjs';
@@ -128,6 +128,13 @@ export function mountDetail() {
     });
   };
   const unsub = store.subscribe(onSubscribe);
+
+  // When the user saves the prompt settings modal, the active config
+  // changes but the detail panel's job data hasn't (it's still the same
+  // job). Re-render the current tab so the prompt label and (on next
+  // summarize) the chosen prompt reflect the new config.
+  const onPromptConfigChanged = () => onSubscribe(store.state);
+  window.addEventListener('prompt-config-changed', onPromptConfigChanged);
 
   async function renderState(state) {
     const job = state.selectedId ? state.jobs.get(state.selectedId) : null;
@@ -506,6 +513,9 @@ export function mountDetail() {
         const isResummarize = Boolean(fullJob.summary);
         if (isResummarize) {
           await store.clearClientCache(fullJob.id);
+          // Also drop the in-memory Q&A cache so the next mount of the
+          // qaThread doesn't replay the old chat from this session's Map.
+          clearQaThreadCache(fullJob.id);
           // Bump renderKey so the next renderState actually rebuilds the DOM
           // with the cleared fields (the user already sees the spinner; they
           // should not also see a stale summary).
@@ -625,6 +635,7 @@ export function mountDetail() {
   return {
     teardown() {
       unsub();
+      window.removeEventListener('prompt-config-changed', onPromptConfigChanged);
       if (rafId !== null) cancelAnimationFrame(rafId);
     },
   };
@@ -687,10 +698,13 @@ function renderProgress(job) {
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
     : `<div class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""><div class="detail__partial-empty-text">Đang chờ dữ liệu...</div></div>`;
+  // Progress is now shown via stage label + ETA + phase chips. The bar was
+  // removed per feedback — the animated GIF + phase chips already convey
+  // ongoing progress, and the bar competes for attention with the empty
+  // state below.
   return `
     <div class="detail__progress">
       <div class="detail__progress-label"><span class="detail__progress-text">${step}</span>${spinner}</div>
-      <div class="progress-bar"><div class="progress-bar__fill" style="width:${progress}%"></div></div>
       <div class="detail__progress-eta">${eta}</div>
       ${phaseHtml}
     </div>

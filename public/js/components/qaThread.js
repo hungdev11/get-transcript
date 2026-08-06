@@ -26,6 +26,18 @@ const qnaThreads = new Map();
 // Summary tab is re-mounted repeatedly while the user toggles tabs).
 const qnaSuggestions = new Map();
 
+/**
+ * Drop in-memory caches for a job. Used when re-summarizing so the next
+ * mount of the Q&A thread restarts from the freshly cleared IDB state
+ * instead of replaying the old chat from this session's Map.
+ * Without this, clicking "Tóm tắt lại" wipes IDB but the chat bubbles
+ * stay on screen because qnaThreads.set was called on the previous mount.
+ */
+export function clearQaThreadCache(jobId) {
+  qnaThreads.delete(jobId);
+  qnaSuggestions.delete(jobId);
+}
+
 export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   rootEl.innerHTML = '';
   rootEl.className = 'detail__qa';
@@ -179,8 +191,18 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   const askInput = document.createElement('textarea');
   askInput.className = 'qa__input';
   askInput.rows = 2;
-  askInput.placeholder = 'Hỏi thêm về video này...';
+  askInput.placeholder = 'Hỏi thêm về video này... (Enter để gửi, Shift+Enter để xuống dòng)';
   form.appendChild(askInput);
+
+  // Enter submits the question (most chat UX users expect). Shift+Enter
+  // inserts a newline so multi-line questions still work. The form's submit
+  // handler is the single source of truth for sending.
+  askInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
 
   const submitBtn = document.createElement('button');
   submitBtn.type = 'submit';

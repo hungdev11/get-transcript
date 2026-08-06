@@ -40,6 +40,19 @@ export function mountPromptSettingsModal() {
 
     const customPrompt = cfg.customPrompt || '';
     const isCustom = customPrompt.trim().length > 0;
+    // Store prompts by name so we can look up the current default's content
+    // when the user changes the dropdown. Defaulting the textarea to the
+    // default-prompt's content lets the user see what they're about to override
+    // and tweak it in place.
+    const promptsByName = {};
+    for (const p of prompts) promptsByName[p.name] = p;
+    // If the user hasn't written a custom prompt yet, pre-fill the textarea
+    // with the current default prompt's content so they can see what they'd
+    // be overriding. This is the most discoverable default — empty textarea
+    // makes the user think "what would I write here?".
+    const initialCustomText = isCustom
+      ? customPrompt
+      : (promptsByName[cfg.defaultPrompt]?.content || customPrompt);
 
     form.innerHTML = `
       <div class="settings-section settings-section--basic">
@@ -69,7 +82,7 @@ export function mountPromptSettingsModal() {
 
         <label>
           <span>Nội dung custom prompt</span>
-          <textarea name="customPrompt" id="custom-prompt-textarea" rows="8" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.">${escapeHtml(customPrompt)}</textarea>
+          <textarea name="customPrompt" id="custom-prompt-textarea" rows="8" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.">${escapeHtml(initialCustomText)}</textarea>
           <small>Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn. Quy tắc timestamp vẫn được tự động ghép vào (trừ khi prompt của bạn đã có sẵn).</small>
         </label>
       </details>
@@ -84,6 +97,7 @@ export function mountPromptSettingsModal() {
     // default. Both badges are visible at once so the user can see the
     // override state.
     const ta = form.querySelector('#custom-prompt-textarea');
+    const select = form.querySelector('select[name="defaultPrompt"]');
     const customBadge = form.querySelector('#custom-prompt-badge');
     const defaultBadge = form.querySelector('#default-prompt-badge');
     const refreshBadges = () => {
@@ -94,6 +108,21 @@ export function mountPromptSettingsModal() {
       defaultBadge.className = `settings-badge ${on ? 'settings-badge--muted' : 'settings-badge--active'}`;
     };
     ta.addEventListener('input', refreshBadges);
+
+    // When the user picks a different default prompt, copy its content into
+    // the textarea so they can see + tweak it. The system prompt itself is
+    // never modified — only the textarea is filled, so the user can edit
+    // a copy. Selecting a prompt is the user's way of saying "I want to base
+    // my custom prompt on this one", so we always replace the textarea
+    // contents (even if the user already typed something). If they want to
+    // keep their previous edits, they just don't change the dropdown.
+    select.addEventListener('change', () => {
+      const picked = promptsByName[select.value];
+      if (picked && typeof picked.content === 'string') {
+        ta.value = picked.content;
+        refreshBadges();
+      }
+    });
 
     form.querySelector('#prompt-cancel').addEventListener('click', () => {
       modal.classList.add('hidden');
@@ -106,6 +135,14 @@ export function mountPromptSettingsModal() {
         defaultPrompt: String(data.get('defaultPrompt') || ''),
         customPrompt: String(data.get('customPrompt') || ''),
       });
+      // Notify other components (notably the Detail panel) that the
+      // prompt config changed. They re-read getConfig() to refresh the
+      // visible prompt label and the next-summarize prompt choice.
+      // Using a window event (not a direct import) keeps this modal
+      // decoupled from the detail component.
+      try {
+        window.dispatchEvent(new CustomEvent('prompt-config-changed'));
+      } catch {}
       showToast('Đã lưu cấu hình prompt', 'success');
       modal.classList.add('hidden');
     };

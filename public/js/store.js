@@ -134,12 +134,12 @@ class Store {
     try {
       const mod = await import('./db.mjs');
       // Re-write the record with only the still-relevant fields so IDB
-      // doesn't keep a stale summary around.
-      const current = await mod.getJob(id);
-      if (current) {
-        const cleaned = { ...current };
-        for (const k of fields) delete cleaned[k];
-        await mod.putJob(cleaned);
+      // doesn't keep a stale summary around. Use a single transaction so
+      // the get + put are atomic — otherwise another tab could write
+      // between our get and our put and clobber the cleaned fields.
+      const result = await mod.cleanJob(id, fields);
+      if (result) {
+        // Nothing to do — the in-memory job already lost the fields.
       }
     } catch (err) {
       console.warn('Local clearCache failed:', err.message);
