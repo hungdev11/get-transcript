@@ -7,11 +7,11 @@ describe('detail renderProgress (component contract)', () => {
   test('formatEta null → "Đang ước lượng..."', () => {
     expect(formatEta(null)).toBe('Đang ước lượng...');
   });
-  test('formatEta 90 → "~2 phút còn lại"', () => {
-    expect(formatEta(90)).toBe('~2 phút còn lại');
+  test('formatEta 90 → "~2 phút"', () => {
+    expect(formatEta(90)).toBe('~2 phút');
   });
-  test('formatEta 180 → "~3 phút còn lại"', () => {
-    expect(formatEta(180)).toBe('~3 phút còn lại');
+  test('formatEta 180 → "~3 phút"', () => {
+    expect(formatEta(180)).toBe('~3 phút');
   });
 });
 

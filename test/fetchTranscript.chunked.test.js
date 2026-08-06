@@ -307,8 +307,9 @@ describe('fetchTranscript chunked path', () => {
       // ETA fields should be populated.
       const etaSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.etaSeconds === 'number');
       expect(etaSteps.length).toBeGreaterThan(0);
-      // Step text should mention ETA for UI display.
-      const stepTextSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.step === 'string' && s.step.includes('còn khoảng'));
+      // Step text is compact — just labels the stage + size. ETA is shown
+      // on its own line in the UI.
+      const stepTextSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.step === 'string' && s.step.includes('Đang tải audio'));
       expect(stepTextSteps.length).toBeGreaterThan(0);
     } finally {
       require('child_process').execFile.spawnStderrLines = null;

@@ -1541,13 +1541,23 @@ body {
   color: var(--text-tertiary, #999);
   font-style: italic;
   text-align: center;
-  margin: 24px 0;
+  margin: 32px 0 24px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 12px;
 }
-.detail__partial-empty-loader,
+.detail__partial-empty-loader {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+.detail__partial-empty-text {
+  font-size: 13px;
+  color: var(--text-tertiary, #999);
+}
 .detail__processing-loader {
   width: 18px;
   height: 18px;

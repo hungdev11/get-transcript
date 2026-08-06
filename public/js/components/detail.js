@@ -686,7 +686,7 @@ function renderProgress(job) {
   const phaseHtml = renderPhaseChips(job);
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
-    : `<p class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""> Đang chờ dữ liệu...</p>`;
+    : `<div class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""><div class="detail__partial-empty-text">Đang chờ dữ liệu...</div></div>`;
   return `
     <div class="detail__progress">
       <div class="detail__progress-label"><span class="detail__progress-text">${step}</span>${spinner}</div>

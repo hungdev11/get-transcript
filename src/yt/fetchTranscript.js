@@ -195,7 +195,7 @@ async function downloadAudio(videoId, onStep) {
     '--newline',
     '--progress',
     '--no-warnings',
-    '--concurrent-fragments', '4',
+    '--concurrent-fragments', '2',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
   ]);
@@ -235,7 +235,10 @@ function parseYtDlpProgress(line) {
 // a 40h video would briefly consume ~50GB of disk (mp4), then strip to ~1.5GB
 // (m4a). With the pipe, only the final m4a is ever written.
 // onStep callback receives progress updates; throttled to one per 2s to avoid
-// spamming the UI.
+// spamming the UI. --concurrent-fragments 2 sits at the sweet spot between
+// speed and YouTube rate-limit: 4 fragments in parallel tends to trigger
+// throttling on shared IPs; 2 is ~2x faster than default 1 without
+// consistently tripping bot detection.
 function pipeToAudio(videoId, fmt, outFile, onStep) {
   return new Promise((resolve, reject) => {
     const ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp';
@@ -248,7 +251,7 @@ function pipeToAudio(videoId, fmt, outFile, onStep) {
       // DASH audio streams have many small fragments; download N in parallel
       // for a 2-4x speedup on long videos. yt-dlp uses range requests so
       // this is safe and server-friendly.
-      '--concurrent-fragments', '4',
+      '--concurrent-fragments', '2',
       '-o', '-',
       `https://www.youtube.com/watch?v=${videoId}`,
     ];
@@ -288,11 +291,11 @@ function pipeToAudio(videoId, fmt, outFile, onStep) {
         lastPct = p.pct;
         lastStepMs = now;
         const eta = p.etaSeconds > 0 ? formatMmSs(p.etaSeconds) : '?';
-        const mb = (p.totalBytes / 1024 / 1024).toFixed(1);
-        // Pass structured object so the worker can update progress + ETA
-        // fields. Step text is still set for UI display.
+        const mb = (p.totalBytes / 1024 / 1024).toFixed(0);
+        // Compact step text — the progress bar already shows % visually, so
+        // the line just labels the stage + size. ETA gets its own line below.
         onStep({
-          step: `Đang tải audio... ${p.pct.toFixed(1)}% (${mb} MB) — còn khoảng ${eta}`,
+          step: `Đang tải audio · ${mb} MB`,
           progress: p.pct,
           etaSeconds: p.etaSeconds,
         });
