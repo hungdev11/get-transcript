@@ -192,8 +192,11 @@ export function mountDetail() {
     // Skip the wholesale DOM rebuild when nothing driving the render changed.
     // activeTab is part of the key so tab clicks still re-render. qaThread
     // has its own internal hash, so SSE updates that don't change job fields
-    // become fully no-op.
-    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}|${state.summarizingJobId || 'null'}`;
+    // become fully no-op. step is included so download-progress text refreshes
+    // during the audio-fetch phase (the throttled step callback updates
+    // ~once per 2s; without this, the detail's step text would go stale
+    // whenever the throttled emit happens to land between progress changes).
+    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}|${state.summarizingJobId || 'null'}`;
     if (renderKey === lastRenderKey) return;
     lastRenderKey = renderKey;
 

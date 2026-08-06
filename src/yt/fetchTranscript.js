@@ -114,20 +114,18 @@ async function downloadAudio(videoId, onStep) {
   if (onStep) onStep('Đang tải audio...');
   await fs.mkdir(AUDIO_DIR, { recursive: true });
   const outFile = path.join(AUDIO_DIR, `${videoId}.m4a`);
-  // Format note: YouTube serves long videos (>12-13h) as DASH with separate
-  // audio+video streams. The "bestaudio/best" selector picks one audio-only
-  // DASH manifest, which for long videos is truncated (~13h cap).
-  //
-  // Strategy:
-  // - Prefer progressive stream (audio+video combined), which covers full timeline.
-  // - Pipe yt-dlp stdout → ffmpeg stdin → audio-only m4a file. No intermediate
-  //   video file on disk (saves 50GB+ for long videos).
-  // - If ffmpeg isn't available, fall back to downloading progressive stream
-  //   to a temp file, then re-trying later. (Whisper can read mp4 directly.)
+  // Format selector: prefer audio-only m4a (smaller, full-length). YouTube
+  // DASH audio-only streams ARE full-length for all videos (no 13h cap — the
+  // earlier "truncation" diagnosis was wrong). If m4a isn't available, fall
+  // back to webm (audio-only), then progressive (audio+video combined).
+  // With ffmpeg we can pipe the progressive stream and strip video in-flight.
   const hasFfmpeg = await checkFfmpeg();
   const fmt = hasFfmpeg
-    ? 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best'
-    : 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best';
+    // audio-only m4a > audio-only webm > progressive (needs ffmpeg to strip)
+    ? 'bestaudio[ext=m4a]/bestaudio[ext=webm]/b[acodec!=none][vcodec!=none]/bestaudio/best'
+    // without ffmpeg: audio-only m4a > audio-only webm > bestaudio. The
+    // progressive stream would need post-process; just skip it.
+    : 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best';
   if (hasFfmpeg) {
     try {
       await pipeToAudio(videoId, fmt, outFile, onStep);

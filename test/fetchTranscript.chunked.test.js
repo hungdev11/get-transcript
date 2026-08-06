@@ -330,12 +330,15 @@ describe('fetchTranscript chunked path', () => {
     const ytAudio = ytSpawnCalls[0];
     const oIdx = ytAudio.args.indexOf('-o');
     expect(ytAudio.args[oIdx + 1]).toBe('-');
-    // Format selector is progressive (audio+video combined) first so long
-    // videos aren't truncated by YouTube's DASH audio-only cap.
+    // Format selector prefers audio-only m4a (smaller, full-length). YouTube
+    // DASH audio streams are NOT truncated to 13h for long videos — the
+    // earlier "13h cap" diagnosis was wrong. Progressive stream is the last
+    // fallback so the pipe can still strip video if no audio-only stream is
+    // available.
     const fIdx = ytAudio.args.indexOf('-f');
     const formatSel = ytAudio.args[fIdx + 1];
-    expect(formatSel).toMatch(/^b\[/);
-    expect(formatSel).not.toMatch(/^bestaudio\/best$/);
+    expect(formatSel).toMatch(/^bestaudio\[ext=m4a\]/);
+    expect(formatSel).toContain('bestaudio[ext=webm]');
     // ffmpeg reads from stdin (`-i -`) and writes to a .m4a file.
     const ffAudio = ffSpawnCalls[0];
     const iIdx = ffAudio.args.indexOf('-i');
@@ -344,9 +347,9 @@ describe('fetchTranscript chunked path', () => {
     expect(outFile).toMatch(/\.m4a$/);
   });
 
-  test('audio format selector falls back to progressive download when ffmpeg missing', async () => {
-    // When ffmpeg isn't available, the pipe path isn't taken. We fall back
-    // to downloading the progressive stream as a file (Whisper can read mp4).
+  test('audio format selector falls back to file download when ffmpeg missing', async () => {
+    // When ffmpeg isn't available, the pipe path isn't taken. We fall back to
+    // a direct file download (audio-only, no need for ffmpeg).
     require('child_process').execFile.ffprobeDuration = 20 * 60;
     _resetFfmpegCacheForTesting();
     require('child_process').execFile.ffmpegBroken = true;
@@ -358,13 +361,15 @@ describe('fetchTranscript chunked path', () => {
       // ffmpeg is only invoked via the probe (`-version`), not via spawn.
       const ffSpawnCalls = execCalls.filter((c) => c.bin === 'ffmpeg' && c.args.includes('-i'));
       expect(ffSpawnCalls).toHaveLength(0);
-      // runYtDlp was called with the progressive stream selector.
+      // runYtDlp was called with the audio-only format selector.
       const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp' && !c.args.includes('-'));
       const audioCall = ytDlpCalls.find((c) => c.args.includes('-f') && c.args.includes('-o') && !c.args.includes('--write-auto-sub'));
       expect(audioCall).toBeDefined();
       const fIdx = audioCall.args.indexOf('-f');
       const formatSel = audioCall.args[fIdx + 1];
-      expect(formatSel).toMatch(/^b\[/);
+      // Without ffmpeg, no progressive stream fallback (we can't strip).
+      expect(formatSel).toMatch(/^bestaudio/);
+      expect(formatSel).not.toContain('b[acodec!=none]');
     } finally {
       require('child_process').execFile.ffmpegBroken = false;
       _resetFfmpegCacheForTesting();
