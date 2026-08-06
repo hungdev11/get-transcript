@@ -50,3 +50,40 @@ export function hideOverlay() {
     overlayLabelEl = null;
   }
 }
+
+export async function withButtonLoading(btn, asyncFn, opts = {}) {
+  if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+  const origLabel = btn.dataset.origLabel;
+  const label = opts.label || 'Đang xử lý...';
+  const keepText = Boolean(opts.keepText);
+
+  btn.disabled = true;
+  if (keepText) {
+    btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">${origLabel}`;
+  } else {
+    btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">${label}`;
+  }
+
+  let wasHidden = false;
+  const onVis = () => {
+    if (keepText) return;
+    if (document.visibilityState === 'hidden') {
+      wasHidden = true;
+      btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">Đang xử lý (tab ẩn)...`;
+    } else if (wasHidden) {
+      btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">${label}`;
+    }
+  };
+  document.addEventListener('visibilitychange', onVis);
+
+  try {
+    return await asyncFn();
+  } finally {
+    document.removeEventListener('visibilitychange', onVis);
+    btn.disabled = false;
+    if ('textContent' in btn) {
+      btn.textContent = origLabel;
+      delete btn.dataset.origLabel;
+    }
+  }
+}

@@ -73,6 +73,79 @@ describe('loading overlay', () => {
   });
 });
 
+describe('withButtonLoading', () => {
+  let originalDocument;
+
+  beforeEach(() => {
+    originalDocument = globalThis.document;
+  });
+
+  afterEach(() => {
+    globalThis.document = originalDocument;
+    jest.resetModules();
+  });
+
+  it('replaces text with GIF + label, disables button, restores on resolve', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    const btn = makeButton('Click me');
+    const task = withButtonLoading(btn, async () => 'ok', { label: 'Đang làm...' });
+
+    expect(btn.disabled).toBe(true);
+    expect(btn.innerHTML).toContain('btn-loader');
+    expect(btn.innerHTML).toContain('Đang làm...');
+
+    const result = await task;
+    expect(result).toBe('ok');
+    expect(btn.disabled).toBe(false);
+    expect(btn.textContent).toBe('Click me');
+  });
+
+  it('restores on throw', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    const btn = makeButton('Save');
+    const task = withButtonLoading(btn, async () => { throw new Error('boom'); }, {});
+
+    await expect(task).rejects.toThrow('boom');
+    expect(btn.disabled).toBe(false);
+    expect(btn.textContent).toBe('Save');
+  });
+
+  it('keepText: true prepends GIF without replacing label', async () => {
+    const fakeDoc = makeFakeDocument();
+    globalThis.document = fakeDoc;
+    const { withButtonLoading } = await import('../public/js/components/loading.js');
+
+    const btn = makeButton('Đang hỏi...');
+    const task = withButtonLoading(btn, async () => {}, { keepText: true });
+
+    expect(btn.innerHTML).toContain('btn-loader');
+    expect(btn.textContent).toContain('Đang hỏi...');
+
+    await task;
+  });
+});
+
+function makeButton(text) {
+  return {
+    disabled: false,
+    dataset: {},
+    _html: '',
+    _text: text,
+    get textContent() { return this._text || ''; },
+    set textContent(v) { this._text = v; this._html = ''; },
+    get innerHTML() { return this._html || (this._text || ''); },
+    set innerHTML(v) { this._html = v; },
+    setDisabled(v) { this.disabled = v; },
+    addEventListener() {},
+  };
+}
+
 function makeFakeDocument() {
   const body = {
     children: [],
@@ -84,6 +157,8 @@ function makeFakeDocument() {
   };
   return {
     body,
+    addEventListener() {},
+    removeEventListener() {},
     createElement(tag) {
       const el = {
         tag,
