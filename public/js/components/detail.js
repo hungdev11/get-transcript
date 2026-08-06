@@ -4,7 +4,6 @@ import { mountTranscript } from './transcript.js';
 import { mountPreviewModal } from './previewModal.js';
 import * as sc from '../summarize-client.mjs';
 import { mountSettingsModal } from './settingsModal.js';
-import { mountPromptSettingsModal } from './promptSettingsModal.js';
 import { mountQaThread, clearQaThreadCache } from './qaThread.js';
 import { renderMarkdown } from './markdown.js';
 import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
@@ -79,7 +78,6 @@ export function mountDetail() {
   const transcriptCtl = mountTranscript();
   const previewCtl = mountPreviewModal();
   const settingsCtl = mountSettingsModal();
-  const promptSettingsCtl = mountPromptSettingsModal();
 
   // Persistent "Đang tóm tắt..." banner — lives outside root so it survives
   // the wholesale root.innerHTML='' re-renders. Toggled via display, never
@@ -341,10 +339,10 @@ export function mountDetail() {
       const actions = document.createElement('div');
       actions.className = 'detail__actions';
 
-      // Read-only badge: prompt choice lives in the dedicated prompt modal
-      // (mounted via `promptSettingsCtl` in mountDetail). The link below
-      // opens THAT modal — not the AI settings modal — so users land in
-      // the right place.
+      // Read-only badge: prompt choice lives in the settings modal (Prompt tab).
+      // The link below opens that modal with initialTab:'prompt' so the
+      // user lands directly on the field they came here to edit instead of
+      // having to click through the tab bar.
       const promptLabel = document.createElement('span');
       promptLabel.className = 'detail__prompt-label';
       const isCustom = (cfg.customPrompt || '').trim().length > 0;
@@ -355,7 +353,9 @@ export function mountDetail() {
       if (editLink) {
         editLink.addEventListener('click', (e) => {
           e.preventDefault();
-          promptSettingsCtl.open().catch(() => {});
+          // Land directly on the Prompt tab so the user sees the field
+          // they came here to edit instead of having to click again.
+          settingsCtl.open({ initialTab: 'prompt' }).catch(() => {});
         });
       }
 

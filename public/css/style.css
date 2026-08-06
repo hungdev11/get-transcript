@@ -994,6 +994,43 @@ body {
 }
 .settings-help a { color: var(--primary); }
 
+/* Tab bar — sits inside .settings-shell, above the active tab's form.
+   Visual style matches the Detail panel's .detail__tabs for consistency. */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+}
+.settings-tab:hover { color: var(--text); }
+.settings-tab--active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+.settings-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 2px;
+}
+.settings-tab-body {
+  min-height: 200px;
+}
+
 .settings-faq-link {
   font-size: 12px;
   color: var(--text-muted);

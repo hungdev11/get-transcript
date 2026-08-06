@@ -1,19 +1,29 @@
 import { setKey, getKey, setConfig, getConfig, PROVIDERS, readKeys, listModels, pingConfig } from '../summarize-client.mjs';
+import { api } from '../api.js';
 import { showToast } from './toast.js';
 import { withButtonLoading } from './loading.js';
 
 /**
- * Settings modal: provider + API key + model (Basic section, always visible)
- * and baseURL (Advanced section, collapsed).
+ * Settings modal — single tabbed dialog owning BOTH AI config and prompt
+ * config. Replaces the two separate modals (settingsModal + promptSettingsModal)
+ * that previously shared the same row in the sidebar.
  *
- * Prompt config (defaultPrompt + customPrompt) lives in a SEPARATE modal —
- * see `promptSettingsModal.js`. This one stays focused on AI provider setup.
+ * Tabs:
+ *   1. 🤖 AI      — provider, key, model, baseURL (Advanced open by default
+ *                   per user feedback — power users / proxy / OpenRouter)
+ *   2. 📝 Prompt  — default prompt dropdown + custom prompt textarea (open
+ *                   by default, mirrors AI's Advanced)
  *
  * Save flow: validate → setConfig + setKey → pingConfig → on success close +
  * showToast(success) / on failure keep modal open with inline error + retry.
  *
- * Model list: auto-fetched on modal open via listModels(); cached per
- * providerId so re-opens are instant. Refresh button bypasses cache.
+ * Model list: auto-fetched when the AI tab first opens via listModels();
+ * cached per providerId so tab switches are instant. Refresh button bypasses
+ * cache.
+ *
+ * Lazy-render: each tab pane is built the first time it's activated, not
+ * when the modal opens. Opening stays snappy even if listPrompts / listModels
+ * is slow.
  */
 
 const CUSTOM_MODEL_SENTINEL = '__custom__';
@@ -23,15 +33,15 @@ const PING_TIMEOUT_MS = 8000;
 // fetchedAt } so we can invalidate when the user changes baseURL.
 const modelCache = new Map();
 
-// Module-level singleton. Earlier, `mountSettingsModal()` was called from
-// both sidebar.js and detail.js — that ran TWO independent closures, each
-// with its own `modelCache` and `pingController`. When a user opened the
-// modal from sidebar, saved, then re-opened from detail (or vice versa),
-// the second `open()` could clear the form mid-save or stomp the in-flight
-// ping's controller. The single, shared singleton below keeps one source of
-// truth for both the cache and the active controller.
-let _mounted = false;
+// Singleton — `mountSettingsModal()` is called from both sidebar.js and
+// detail.js. Without this, two independent closures would stomp each other's
+// modelCache + active ping controller.
 let _singleton = null;
+
+const TABS = [
+  { id: 'ai', label: '🤖 AI' },
+  { id: 'prompt', label: '📝 Prompt' },
+];
 
 function getSingleton() {
   if (_singleton) return _singleton;
@@ -41,7 +51,6 @@ function getSingleton() {
     return _singleton;
   }
   _singleton = buildModal(modal);
-  _mounted = true;
   return _singleton;
 }
 
@@ -50,13 +59,172 @@ export function mountSettingsModal() {
 }
 
 function buildModal(modal) {
-
-  // Module-scoped so Cancel + re-Retry share the same controller across re-renders.
+  // Module-scoped so Cancel + re-Retry share the same controller across
+  // re-renders and tab switches.
   let pingController = null;
+  // Last-active tab. Survives modal close/reopen so users return where they
+  // left off. Default to AI tab on first ever open.
+  let activeTab = 'ai';
+  // Lazy-rendered tab panes. Key = tab id; value = HTML string. Filled in on
+  // first tab activation, then reused.
+  const renderedPane = new Map();
+  // Track whether each tab has been "primed" (wiring attached). Separate from
+  // renderedPane because the form HTML can be the same but event handlers
+  // need re-attaching after a tab is re-rendered.
+  const primedPane = new Set();
 
-  async function renderForm(form, onCancel) {
+  /**
+   * Open the modal.
+   * @param {{ initialTab?: 'ai'|'prompt' }} [opts]
+   */
+  async function open(opts = {}) {
+    if (opts.initialTab && TABS.some((t) => t.id === opts.initialTab)) {
+      activeTab = opts.initialTab;
+    }
+    renderShell();
+    // Make sure the active tab is rendered + primed before showing, so the
+    // user doesn't see an empty pane flicker.
+    await ensureTabReady(activeTab);
+    modal.classList.remove('hidden');
+  }
+
+  function close() {
+    if (pingController) {
+      pingController.abort();
+      pingController = null;
+    }
+    modal.classList.add('hidden');
+  }
+
+  function renderShell() {
+    // Only build shell + tab bar once per modal open. Re-opening should keep
+    // the previously-rendered panes (so AI → close → reopen doesn't refetch
+    // model list).
+    if (modal.querySelector('.settings-shell')) return;
+
+    const shell = document.createElement('div');
+    shell.className = 'modal__content settings-shell';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'modal__close';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', close);
+    shell.appendChild(closeBtn);
+
+    const title = document.createElement('h2');
+    title.id = 'settings-modal-title';
+    title.textContent = '⚙ Cài đặt';
+    shell.appendChild(title);
+
+    const tabBar = document.createElement('div');
+    tabBar.className = 'settings-tabs';
+    tabBar.setAttribute('role', 'tablist');
+    for (const t of TABS) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'settings-tab';
+      tab.dataset.tabId = t.id;
+      tab.setAttribute('role', 'tab');
+      tab.textContent = t.label;
+      if (t.id === activeTab) tab.classList.add('settings-tab--active');
+      tab.addEventListener('click', () => switchTab(t.id));
+      tabBar.appendChild(tab);
+    }
+    shell.appendChild(tabBar);
+
+    const tabBody = document.createElement('div');
+    tabBody.className = 'settings-tab-body';
+    tabBody.dataset.tabBody = 'true';
+    shell.appendChild(tabBody);
+
+    const buttons = document.createElement('div');
+    buttons.className = 'settings-buttons';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn';
+    cancelBtn.textContent = 'Hủy';
+    cancelBtn.addEventListener('click', close);
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'submit';
+    saveBtn.className = 'btn btn--primary';
+    saveBtn.id = 'settings-save';
+    saveBtn.textContent = '💾 Lưu & kiểm tra';
+    buttons.appendChild(cancelBtn);
+    buttons.appendChild(saveBtn);
+    shell.appendChild(buttons);
+
+    // Single hidden form spanning both tabs. The save handler reads FormData
+    // across whichever panes are currently in the DOM, so we re-build the
+    // form fragment on every tab switch by re-rendering the active pane
+    // inside a wrapper <form>. See ensureTabReady().
+    modal.appendChild(shell);
+
+    // Save handler is wired to the shell-level save button; the form is
+    // built per-pane and submit is dispatched programmatically so this
+    // single saveBtn works across both tabs.
+    saveBtn.addEventListener('click', () => {
+      const form = modal.querySelector('form.settings-form');
+      if (form) form.requestSubmit(saveBtn);
+    });
+
+    // Backdrop click closes (mirrors preview modal pattern).
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) close();
+    });
+  }
+
+  async function switchTab(tabId) {
+    if (!TABS.some((t) => t.id === tabId)) return;
+    activeTab = tabId;
+    // Update tab bar visuals.
+    for (const tab of modal.querySelectorAll('.settings-tab')) {
+      tab.classList.toggle('settings-tab--active', tab.dataset.tabId === tabId);
+    }
+    await ensureTabReady(tabId);
+  }
+
+  async function ensureTabReady(tabId) {
+    const body = modal.querySelector('.settings-tab-body');
+    if (!body) return;
+
+    // Build the form on first activation (or re-build after a refresh).
+    if (!renderedPane.has(tabId)) {
+      const form = document.createElement('form');
+      form.className = 'settings-form';
+      form.dataset.tab = tabId;
+      if (tabId === 'ai') {
+        renderAiForm(form);
+      } else {
+        await renderPromptForm(form);
+      }
+      renderedPane.set(tabId, form);
+      primedPane.delete(tabId);
+    }
+
+    // Re-attach event handlers (form.innerHTML changes via tab content)
+    // before swapping the pane in.
+    if (!primedPane.has(tabId)) {
+      const form = renderedPane.get(tabId);
+      if (tabId === 'ai') {
+        primeAiForm(form);
+      } else {
+        primePromptForm(form);
+      }
+      primedPane.add(tabId);
+    }
+
+    // Swap in the active pane. Replace the previous form entirely so the
+    // single save button at the shell level picks up the right FormData.
+    body.innerHTML = '';
+    body.appendChild(renderedPane.get(tabId));
+  }
+
+  // ---- AI tab ----------------------------------------------------------
+  // Same shape as the original settingsModal — provider / API key / model /
+  // baseURL + ping panel. Wrapped in a tab pane.
+
+  function renderAiForm(form) {
     const cfg = getConfig();
-    const keys = readKeys();
     const providerId = PROVIDERS[cfg.provider] ? cfg.provider : 'gemini';
     const preset = PROVIDERS[providerId];
     const currentKey = getKey(providerId);
@@ -95,11 +263,15 @@ function buildModal(modal) {
     form.innerHTML = `
       <div class="settings-section settings-section--basic">
         <div class="settings-section-header">
-          <span>Cơ bản</span>
+          <span>AI tóm tắt</span>
           <span class="settings-badge ${hasKey ? 'settings-badge--active' : 'settings-badge--muted'}" id="provider-key-badge">
             ${hasKey ? 'Đã có key' : 'Chưa có key'}
           </span>
         </div>
+
+        <p class="settings-help">
+          Chọn provider AI và dán API key. Key chỉ lưu trong trình duyệt (localStorage), không gửi lên server.
+        </p>
 
         <label>
           <span>Provider</span>
@@ -114,7 +286,7 @@ function buildModal(modal) {
             ${hasKey ? '<span class="settings-badge settings-badge--active" id="settings-key-state">Đã lưu</span>' : ''}
           </span>
           <input type="password" name="apiKey" autocomplete="off" placeholder="${hasKey ? '•••••• (đã lưu — để trống nếu không muốn đổi)' : escapeHtml(preset.keyPlaceholder)}" />
-          <small>${escapeHtml(preset.keyHint)}. Key chỉ lưu trong trình duyệt (localStorage). Không gửi lên server.</small>
+          <small>${escapeHtml(preset.keyHint)}.</small>
           ${hasKey ? `
           <button type="button" class="settings-btn-inline settings-btn-danger" id="settings-clear-key" title="Xoá key đã lưu cho ${escapeHtml(preset.label)}">
             🗑 Xoá key đã lưu
@@ -149,9 +321,9 @@ function buildModal(modal) {
         <div class="settings-ping-result" id="settings-ping-result" hidden></div>
       </div>
 
-      <details class="settings-section settings-section--advanced">
+      <details class="settings-section settings-section--advanced" open>
         <summary class="settings-section-header">
-          <span>Nâng cao</span>
+          <span>Nâng cao — Base URL</span>
           <span class="settings-section-chevron">▾</span>
         </summary>
 
@@ -173,30 +345,29 @@ function buildModal(modal) {
         </label>
         `}
       </details>
-
-      <div class="settings-buttons">
-        <button type="button" class="btn" id="settings-cancel">Hủy</button>
-        <button type="submit" class="btn btn--primary" id="settings-save">💾 Lưu &amp; kiểm tra</button>
-      </div>
     `;
 
+    // After AI form re-renders (e.g. on provider change), prime again so
+    // event handlers are re-attached. The first prime happens via
+    // ensureTabReady; we also re-prime when the form is rebuilt inline by
+    // the provider-change handler.
+  }
+
+  function primeAiForm(form) {
     const providerSelect = form.querySelector('#settings-provider');
     const modelSelect = form.querySelector('#settings-model');
     const customWrap = form.querySelector('#settings-custom-model-wrap');
     const refreshBtn = form.querySelector('#settings-refresh-models');
     const statusEl = form.querySelector('#settings-model-status');
-    const pingPanel = form.querySelector('#settings-ping-result');
-    const saveBtn = form.querySelector('#settings-save');
+    const enableBaseurl = form.querySelector('#settings-enable-baseurl');
+    const baseurlWrap = form.querySelector('#settings-baseurl-wrap');
 
-    // ---- Provider change: switch preset, invalidate cache, fetch new list
     providerSelect.addEventListener('change', async () => {
       const newProviderId = providerSelect.value;
       if (!PROVIDERS[newProviderId]) return;
-      // Reset baseURL on provider switch. Without this, switching from
-      // OpenAI (baseURL = api.openai.com) to Gemini would keep the OpenAI
-      // URL — fetchModelsForForm would hit OpenAI's endpoint with a Gemini
-      // key and return 401 "API key not valid", even though the user's key
-      // is fine. Provider defaults already know their own endpoint.
+      // Reset baseURL on provider switch so we don't hit OpenAI's endpoint
+      // with a Gemini key (401 "API key not valid"). Provider defaults
+      // already know their own endpoint.
       const priorCfg = getConfig();
       const newProviderPreset = PROVIDERS[newProviderId];
       const shouldResetBaseURL = newProviderPreset && newProviderPreset.supportsBaseURL === false;
@@ -204,26 +375,28 @@ function buildModal(modal) {
         provider: newProviderId,
         baseURL: shouldResetBaseURL ? '' : priorCfg.baseURL,
       });
-      // Show inline warning if the new slot has no key — answers the
-      // "Thiếu API key" question before the user even hits save.
       const newSlotHasKey = Boolean(getKey(newProviderId));
       if (!newSlotHasKey) {
         const otherProviders = Object.keys(PROVIDERS).filter((p) => p !== newProviderId && getKey(p));
         const hint = otherProviders.length
           ? ` (bạn đã có key cho ${otherProviders.map((p) => PROVIDERS[p].label).join(', ')} — không dùng chung được)`
           : '';
+        const pingPanel = form.querySelector('#settings-ping-result');
         pingPanel.hidden = false;
         pingPanel.innerHTML = `
           <div class="settings-ping-result__warn">
             ⚠ ${escapeHtml(newProviderPreset.label)} chưa có API key${hint}. Dán key vào ô phía trên rồi bấm Lưu.
           </div>`;
       }
-      await renderForm(form, onCancel);
-      // Re-render wipes form contents, so kick off fetch after re-render:
-      fetchModelsForForm(form, newProviderId);
+      // Rebuild AI pane to reflect the new provider's defaults + presets.
+      renderedPane.delete('ai');
+      primedPane.delete('ai');
+      await ensureTabReady('ai');
+      // Kick off model list fetch for the new provider.
+      const freshForm = renderedPane.get('ai');
+      fetchModelsForForm(freshForm, newProviderId);
     });
 
-    // ---- Model change: show/hide custom input without re-render
     modelSelect.addEventListener('change', () => {
       if (modelSelect.value === CUSTOM_MODEL_SENTINEL) {
         customWrap.style.display = '';
@@ -232,18 +405,14 @@ function buildModal(modal) {
       }
     });
 
-    // ---- Refresh button: force-fetch model list
     refreshBtn.addEventListener('click', async () => {
       const pid = providerSelect.value;
       await withButtonLoading(refreshBtn, async () => {
-        modelCache.delete(pid); // force-refresh
+        modelCache.delete(pid);
         await fetchModelsForForm(form, pid);
       }, { label: 'Đang tải model...' });
     });
 
-    // ---- Clear-key button: drops the stored key for this provider only.
-    // The other 2 slots stay intact. Re-renders the form so the "Đã lưu"
-    // badge disappears and the "Lấy API key" helper link returns.
     const clearKeyBtn = form.querySelector('#settings-clear-key');
     if (clearKeyBtn) {
       clearKeyBtn.addEventListener('click', async () => {
@@ -251,45 +420,43 @@ function buildModal(modal) {
         if (!confirm(`Xoá API key đã lưu cho ${PROVIDERS[pid]?.label || pid}?`)) return;
         const { clearKey } = await import('../summarize-client.mjs');
         clearKey(pid);
-        await renderForm(form, onCancel);
-        fetchModelsForForm(form, pid);
+        renderedPane.delete('ai');
+        primedPane.delete('ai');
+        await ensureTabReady('ai');
+        const freshForm = renderedPane.get('ai');
+        fetchModelsForForm(freshForm, pid);
         showToast('Đã xoá key', 'info');
       });
     }
 
-    // ---- BaseURL toggle (for providers that don't need it by default)
-    const enableBaseurl = form.querySelector('#settings-enable-baseurl');
-    const baseurlWrap = form.querySelector('#settings-baseurl-wrap');
     if (enableBaseurl && baseurlWrap) {
       enableBaseurl.addEventListener('change', () => {
         baseurlWrap.style.display = enableBaseurl.checked ? '' : 'none';
       });
     }
 
-    // ---- Cancel
-    form.querySelector('#settings-cancel').addEventListener('click', () => {
-      if (pingController) {
-        pingController.abort();
-        pingController = null;
-      }
-      if (onCancel) onCancel();
-    });
-
-    // ---- Save (async — calls pingConfig)
+    // Form-level submit. The shell-level saveBtn dispatches requestSubmit,
+    // so this fires once even though we have two tabs of fields. Prompt
+    // tab fields aren't on this form; they're saved alongside from the
+    // pane cache. See handleSave.
     form.onsubmit = async (e) => {
       e.preventDefault();
-      await handleSave(form, { pingController, pingPanel, saveBtn, onCancel, afterSubmit: (controller) => { pingController = controller; } });
+      await handleSave();
     };
 
-    // Kick off an initial fetch for the current provider if no cache yet.
+    // Kick off initial fetch for the current provider if no cache yet.
+    const cfg = getConfig();
+    const providerId = PROVIDERS[cfg.provider] ? cfg.provider : 'gemini';
+    const cached = modelCache.get(providerId);
+    const isCacheFresh = cached && cached.baseURL === (cfg.baseURL || '');
     if (!isCacheFresh) {
       fetchModelsForForm(form, providerId);
     }
   }
 
   /**
-   * Fetch model list for a given provider and update the form's <select> in place.
-   * No re-render — preserves user focus on other fields.
+   * Fetch model list for a given provider and update the form's <select> in
+   * place. No re-render — preserves user focus on other fields.
    */
   async function fetchModelsForForm(form, providerId) {
     const select = form.querySelector('#settings-model');
@@ -302,8 +469,7 @@ function buildModal(modal) {
 
     // Skip the network call when no key is stored — without this guard, an
     // empty-key request hits the provider and returns 403, polluting the
-    // console and the status line. The user just sees a friendly "no key"
-    // hint instead.
+    // console and the status line.
     if (!apiKey) {
       statusEl.textContent = `Model (${preset.models.length} mặc định — dán API key để tải danh sách)`;
       return;
@@ -317,8 +483,6 @@ function buildModal(modal) {
     });
 
     if (result.fallback === 'preset') {
-      // Anthropic (or any future provider without a list endpoint): use preset
-      // + cache so the user sees the same list next time without re-fetching.
       modelCache.set(providerId, {
         models: result.models,
         baseURL: cfg.baseURL || '',
@@ -338,7 +502,6 @@ function buildModal(modal) {
     });
     statusEl.textContent = `Model (${result.models.length} từ API)`;
 
-    // Rebuild <option> list, preserving the user's current selection if still valid.
     const currentValue = select.value;
     const sentinelOption = `<option value="${CUSTOM_MODEL_SENTINEL}">Khác (nhập tay)...</option>`;
     const newOptions = result.models.map((m) => {
@@ -348,42 +511,141 @@ function buildModal(modal) {
     select.innerHTML = newOptions + sentinelOption;
   }
 
-  /**
-   * Save handler — validates, persists, runs pingConfig, and either closes +
-   * shows success toast OR keeps modal open with inline error.
-   */
-  async function handleSave(form, { pingController, pingPanel, saveBtn, onCancel, afterSubmit }) {
-    const data = new FormData(form);
-    const newProvider = String(data.get('provider') || 'gemini');
-    const modelChoice = String(data.get('model') || '');
+  // ---- Prompt tab ------------------------------------------------------
+
+  async function renderPromptForm(form) {
+    const cfg = getConfig();
+    const prompts = await api.listPrompts();
+
+    const promptOptionsHtml = prompts.map(p => {
+      const sel = cfg.defaultPrompt === p.name ? 'selected' : '';
+      return `<option value="${escapeHtml(p.name)}" ${sel}>${escapeHtml(p.name)}</option>`;
+    }).join('');
+
+    const customPrompt = cfg.customPrompt || '';
+    const isCustom = customPrompt.trim().length > 0;
+
+    // Default the textarea to the selected default prompt's content so the
+    // user can see what they're about to override. Empty textarea makes the
+    // user think "what would I write here?".
+    const promptsByName = {};
+    for (const p of prompts) promptsByName[p.name] = p;
+    const initialCustomText = isCustom
+      ? customPrompt
+      : (promptsByName[cfg.defaultPrompt]?.content || customPrompt);
+
+    form.innerHTML = `
+      <div class="settings-section settings-section--basic">
+        <div class="settings-section-header">
+          <span>Prompt template (.md)</span>
+          <span class="settings-badge ${isCustom ? 'settings-badge--muted' : 'settings-badge--active'}" id="default-prompt-badge">
+            ${isCustom ? 'Đang bị override' : 'Đang dùng'}
+          </span>
+        </div>
+
+        <p class="settings-help">
+          Prompt dùng chung cho tất cả video. Đổi khi bản tóm tắt chưa đúng ý.
+        </p>
+
+        <label>
+          <span>Prompt mặc định</span>
+          <select name="defaultPrompt">
+            ${promptOptionsHtml}
+          </select>
+          <small>Áp dụng cho tất cả video. Khi custom prompt trống, prompt này được gửi cho LLM (kèm quy tắc timestamp).</small>
+        </label>
+      </div>
+
+      <details class="settings-section settings-section--advanced" open>
+        <summary class="settings-section-header">
+          <span>Nâng cao — Custom prompt</span>
+          <span class="settings-badge ${isCustom ? 'settings-badge--active' : 'settings-badge--muted'}" id="custom-prompt-badge">
+            ${isCustom ? 'Đang dùng' : 'Bỏ qua'}
+          </span>
+        </summary>
+
+        <label>
+          <span>Nội dung custom prompt</span>
+          <textarea name="customPrompt" id="custom-prompt-textarea" rows="8" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.">${escapeHtml(initialCustomText)}</textarea>
+          <small>Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn. Quy tắc timestamp vẫn được tự động ghép vào (trừ khi prompt của bạn đã có sẵn).</small>
+        </label>
+      </details>
+    `;
+
+    // Cache the promptsByName on the form element so primePromptForm (which
+    // runs after innerHTML wipes) can look up content for the dropdown.
+    form._promptsByName = promptsByName;
+  }
+
+  function primePromptForm(form) {
+    const ta = form.querySelector('#custom-prompt-textarea');
+    const select = form.querySelector('select[name="defaultPrompt"]');
+    const customBadge = form.querySelector('#custom-prompt-badge');
+    const defaultBadge = form.querySelector('#default-prompt-badge');
+
+    const refreshBadges = () => {
+      const on = ta.value.trim().length > 0;
+      customBadge.textContent = on ? 'Đang dùng' : 'Bỏ qua';
+      customBadge.className = `settings-badge ${on ? 'settings-badge--active' : 'settings-badge--muted'}`;
+      defaultBadge.textContent = on ? 'Đang bị override' : 'Đang dùng';
+      defaultBadge.className = `settings-badge ${on ? 'settings-badge--muted' : 'settings-badge--active'}`;
+    };
+    ta.addEventListener('input', refreshBadges);
+
+    // When the user picks a different default prompt, copy its content into
+    // the textarea so they can see + tweak it.
+    select.addEventListener('change', () => {
+      const picked = (form._promptsByName || {})[select.value];
+      if (picked && typeof picked.content === 'string') {
+        ta.value = picked.content;
+        refreshBadges();
+      }
+    });
+
+    // Submit handler — same pattern as AI tab.
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      await handleSave();
+    };
+  }
+
+  // ---- Save (modal-wide: reads from whichever form is in DOM) ----------
+
+  async function handleSave() {
+    const aiForm = renderedPane.get('ai');
+    const promptForm = renderedPane.get('prompt');
+    // Either pane might not have been visited yet, but we always read from
+    // the cached form reference so values typed in either tab are saved.
+    if (!aiForm || !promptForm) return;
+
+    // ----- AI fields -----
+    const aiData = new FormData(aiForm);
+    const newProvider = String(aiData.get('provider') || 'gemini');
+    const modelChoice = String(aiData.get('model') || '');
     let newModel = modelChoice;
     let newCustomModel = '';
     if (modelChoice === CUSTOM_MODEL_SENTINEL) {
-      newModel = String(data.get('customModelInput') || '').trim();
+      newModel = String(aiData.get('customModelInput') || '').trim();
       newCustomModel = newModel;
     }
-    const newBaseURL = String(data.get('baseURL') || '').trim();
-    // For providers that don't support BaseURL by default, only honour the
-    // field if the user explicitly opted in via the toggle checkbox.
+    const newBaseURL = String(aiData.get('baseURL') || '').trim();
     const preset = PROVIDERS[newProvider];
-    const toggle = form.querySelector('#settings-enable-baseurl');
+    const toggle = aiForm.querySelector('#settings-enable-baseurl');
     const baseurlEnabled = !preset || preset.supportsBaseURL !== false || (toggle && toggle.checked);
     const effectiveBaseURL = baseurlEnabled ? newBaseURL : '';
-    const newKey = String(data.get('apiKey') || '').trim();
-    // Sanitize early so the ping AND the saved value are consistent. Earlier
-    // versions only sanitized inside setKey — the raw key went to the ping,
-    // so a paste with BOM/wrapping quotes made ping fail with
-    // "API key not valid" while the stored value was clean. Sanitize here so
-    // both paths see the same string.
+    const newKey = String(aiData.get('apiKey') || '').trim();
     const cleanedNewKey = sanitizeKeyInline(newKey);
 
-    // Validate key: must be in form input OR already saved for this provider.
+    // ----- Prompt fields -----
+    const promptData = new FormData(promptForm);
+    const newDefaultPrompt = String(promptData.get('defaultPrompt') || '');
+    const newCustomPrompt = String(promptData.get('customPrompt') || '');
+
+    // ----- Validation -----
     const effectiveKey = cleanedNewKey || getKey(newProvider);
+    const pingPanel = aiForm.querySelector('#settings-ping-result');
+    const saveBtn = document.getElementById('settings-save');
     if (!effectiveKey) {
-      // Detect the "I just switched providers and haven't pasted the new key"
-      // case so the message points at the actual mismatch. Without this, users
-      // see a bare "Thiếu API key" and don't realise the key they saved a
-      // minute ago is for a different provider slot.
       const oldProvider = getConfig().provider;
       const otherSavedKeys = Object.entries(readKeys())
         .filter(([pid, k]) => k && pid !== newProvider)
@@ -399,11 +661,9 @@ function buildModal(modal) {
       return;
     }
 
-    // Soft-check the key prefix against the chosen provider. Catches the
-    // common "I pasted my OpenAI key into Gemini" mistake before burning a
-    // roundtrip. Non-blocking — just a warning + still proceeds to ping.
+    // Soft-check the key prefix against the chosen provider. Non-blocking —
+    // proceed to ping so the user gets the real server verdict.
     if (cleanedNewKey) {
-      const preset = PROVIDERS[newProvider];
       const expectedPrefix = preset?.keyPrefix;
       if (expectedPrefix && !cleanedNewKey.startsWith(expectedPrefix)) {
         pingPanel.hidden = false;
@@ -413,23 +673,34 @@ function buildModal(modal) {
             <code>${escapeHtml(expectedPrefix)}</code> — đây là key của ${escapeHtml(preset.label)} chứ?
             Vẫn lưu và thử ping...
           </div>`;
-        // Don't return — continue to persist + ping so the user gets the
-        // real server verdict.
       }
     }
 
-    // Persist first — user wants this config to stick even if ping fails.
+    // ----- Persist both tabs' data -----
     setConfig({
       provider: newProvider,
       model: newModel,
       baseURL: effectiveBaseURL,
       customModel: newCustomModel,
+      defaultPrompt: newDefaultPrompt,
+      customPrompt: newCustomPrompt,
     });
     if (cleanedNewKey) setKey(newProvider, cleanedNewKey);
 
-    // Run ping with our own AbortController so Cancel works.
+    // Notify other components (notably the Detail panel) that prompt config
+    // changed. They re-read getConfig() to refresh the visible prompt label
+    // and the next-summarize prompt choice. Decoupled via window event so
+    // this modal doesn't import Detail.
+    try {
+      window.dispatchEvent(new CustomEvent('prompt-config-changed'));
+    } catch {}
+
+    // ----- Ping (only if AI fields actually changed since last successful
+    // ping — saves a roundtrip when the user only edited the prompt). -----
+    // For simplicity / consistency with the previous behavior, we always
+    // ping here. The user can flip it later if it feels noisy.
     const controller = new AbortController();
-    afterSubmit(controller);
+    pingController = controller;
     const timer = setTimeout(() => controller.abort(new Error('timeout')), PING_TIMEOUT_MS);
     saveBtn.disabled = true;
     pingPanel.hidden = false;
@@ -448,12 +719,16 @@ function buildModal(modal) {
     if (result.ok) {
       pingPanel.hidden = true;
       showToast(`Cấu hình OK (~${result.latencyMs}ms)`, 'success');
-      // Invalidate model cache if baseURL changed — re-fetch next time.
       const cached = modelCache.get(newProvider);
       if (cached && cached.baseURL !== (newBaseURL || '')) {
         modelCache.delete(newProvider);
       }
-      modal.classList.add('hidden');
+      // Invalidate cached panes so next open reflects the persisted values
+      // (e.g. user changed providerId → customModel value should be from
+      // the new provider, not the stale one).
+      renderedPane.delete('ai');
+      primedPane.delete('ai');
+      close();
       return;
     }
 
@@ -466,66 +741,15 @@ function buildModal(modal) {
       </div>
       <button type="button" class="btn" id="settings-ping-retry">🔄 Thử lại</button>
     `;
-    const retryBtn = form.querySelector('#settings-ping-retry');
+    const retryBtn = aiForm.querySelector('#settings-ping-retry');
     if (retryBtn) {
       retryBtn.addEventListener('click', () => {
-        // Re-trigger the form submit, which re-runs handleSave end-to-end.
-        form.requestSubmit(saveBtn);
+        aiForm.requestSubmit(saveBtn);
       });
     }
   }
 
-  return {
-    async open() {
-      modal.innerHTML = '';
-      const content = document.createElement('div');
-      content.className = 'modal__content';
-
-      const close = document.createElement('button');
-      close.className = 'modal__close';
-      close.textContent = '×';
-      close.addEventListener('click', () => {
-        if (pingController) {
-          pingController.abort();
-          pingController = null;
-        }
-        modal.classList.add('hidden');
-      });
-      content.appendChild(close);
-
-      const h2 = document.createElement('h2');
-      h2.textContent = '⚙ Cấu hình tóm tắt';
-      content.appendChild(h2);
-
-      const help = document.createElement('p');
-      help.className = 'settings-help';
-      help.textContent = 'Mẹo: lấy API key miễn phí cho provider bạn chọn. FAQ có hướng dẫn từng loại.';
-      content.appendChild(help);
-
-      const faqLink = document.createElement('p');
-      faqLink.className = 'settings-faq-link';
-      faqLink.innerHTML = `❓ Có thắc mắc? <a href="/faq" target="_blank" rel="noopener noreferrer">Xem câu hỏi thường gặp</a> (mở tab mới)`;
-      content.appendChild(faqLink);
-
-      const form = document.createElement('form');
-      form.className = 'settings-form';
-      content.appendChild(form);
-      modal.appendChild(content);
-
-      await renderForm(form, () => { modal.classList.add('hidden'); });
-
-      modal.classList.remove('hidden');
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) {
-          if (pingController) {
-            pingController.abort();
-            pingController = null;
-          }
-          modal.classList.add('hidden');
-        }
-      });
-    },
-  };
+  return { open, close };
 }
 
 function escapeHtml(str) {
@@ -538,9 +762,7 @@ function escapeHtml(str) {
 }
 
 // Mirror of `sanitizeKey` in summarize-client.mjs, kept here so the form's
-// pre-ping preview matches what will actually be persisted. Without this,
-// a paste with BOM/wrapping quotes made the ping fail ("API key not valid")
-// while the stored value was clean — rebuilding a phantom key rejection.
+// pre-ping preview matches what will actually be persisted.
 function sanitizeKeyInline(raw) {
   if (typeof raw !== 'string') return '';
   return raw

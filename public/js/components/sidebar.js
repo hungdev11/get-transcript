@@ -4,7 +4,6 @@ import { withButtonLoading, showOverlay, hideOverlay } from './loading.js';
 import { createJobItem } from './jobItem.js';
 import { createPlaylistGroup } from './playlistGroup.js';
 import { mountSettingsModal } from './settingsModal.js';
-import { mountPromptSettingsModal } from './promptSettingsModal.js';
 import { SAMPLE_VIDEO_URL } from '../constants.js';
 
 export function mountSidebar() {
@@ -15,7 +14,6 @@ export function mountSidebar() {
   const resumeBtn = document.getElementById('resume-btn');
   const clearAllBtn = document.getElementById('clear-all-btn');
   const settingsBtn = document.getElementById('settings-btn');
-  const promptSettingsBtn = document.getElementById('prompt-settings-btn');
   const statsEl = document.getElementById('stats');
   const totalBarEl = document.getElementById('total-progress-bar');
   const totalTextEl = document.getElementById('total-progress-text');
@@ -25,13 +23,6 @@ export function mountSidebar() {
   if (settingsBtn) {
     settingsBtn.addEventListener('click', () => {
       settingsCtl.open().catch(err => alert(err.message));
-    });
-  }
-
-  const promptSettingsCtl = mountPromptSettingsModal();
-  if (promptSettingsBtn) {
-    promptSettingsBtn.addEventListener('click', () => {
-      promptSettingsCtl.open().catch(err => alert(err.message));
     });
   }
 
