@@ -1,4 +1,5 @@
 import { createJobItem } from './jobItem.js';
+import { withButtonLoading } from './loading.js';
 
 export function createPlaylistGroup(root, children, helpers) {
   const group = document.createElement('li');
@@ -49,14 +50,16 @@ export function createPlaylistGroup(root, children, helpers) {
   delBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (!confirm(`Xóa playlist "${root.playlistName || root.title || root.url}"?\n(Tất cả ${children.length} video và file transcript sẽ bị xóa)`)) return;
-    try {
-      await helpers.api.deleteJob(root.id);
-      for (const child of children) {
-        try { await helpers.api.deleteJob(child.id); } catch {}
+    await withButtonLoading(delBtn, async () => {
+      try {
+        await helpers.api.deleteJob(root.id);
+        for (const child of children) {
+          try { await helpers.api.deleteJob(child.id); } catch {}
+        }
+      } catch (err) {
+        alert(err.message);
       }
-    } catch (err) {
-      alert(err.message);
-    }
+    }, { label: `Đang xóa ${children.length} video...` });
   });
   header.appendChild(delBtn);
 
