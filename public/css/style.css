@@ -353,8 +353,8 @@ body {
 }
 .job-item__spinner {
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: inline-block;
   vertical-align: middle;
 }
@@ -1509,8 +1509,8 @@ body {
 }
 .detail__progress-spinner {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   display: inline-block;
   vertical-align: middle;
 }
@@ -1548,10 +1548,15 @@ body {
   gap: 8px;
 }
 .detail__partial-empty-loader,
-.detail__processing-loader,
+.detail__processing-loader {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
 .detail__banner-loader {
-  width: 16px;
-  height: 16px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   vertical-align: middle;
 }
