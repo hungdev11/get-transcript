@@ -1,5 +1,6 @@
 import { setKey, getKey, setConfig, getConfig, PROVIDERS, readKeys, listModels, pingConfig } from '../summarize-client.mjs';
 import { showToast } from './toast.js';
+import { withButtonLoading } from './loading.js';
 
 /**
  * Settings modal: provider + API key + model (Basic section, always visible)
@@ -234,8 +235,10 @@ function buildModal(modal) {
     // ---- Refresh button: force-fetch model list
     refreshBtn.addEventListener('click', async () => {
       const pid = providerSelect.value;
-      modelCache.delete(pid); // force-refresh
-      await fetchModelsForForm(form, pid);
+      await withButtonLoading(refreshBtn, async () => {
+        modelCache.delete(pid); // force-refresh
+        await fetchModelsForForm(form, pid);
+      }, { label: 'Đang tải model...' });
     });
 
     // ---- Clear-key button: drops the stored key for this provider only.
