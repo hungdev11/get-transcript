@@ -244,7 +244,7 @@ export function mountDetail() {
     if (summarizingSelf) {
       const banner = document.createElement('div');
       banner.className = 'detail__banner detail__banner--summarizing';
-      banner.textContent = '⏳ Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)';
+      banner.innerHTML = `<img class="detail__banner-loader" src="/loading/cat-loader.gif" alt=""> Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)`;
       root.appendChild(banner);
     }
 
@@ -285,7 +285,8 @@ export function mountDetail() {
       renderJobBlocked(root, fullJob);
     } else {
       const p = document.createElement('p');
-      p.textContent = 'Đang xử lý...';
+      p.className = 'detail__processing';
+      p.innerHTML = '<img class="detail__processing-loader" src="/loading/cat-loader.gif" alt=""> Đang xử lý...';
       root.appendChild(p);
     }
 
@@ -678,13 +679,14 @@ function renderProgress(job) {
   // when the job is done / error / blocked (terminal states render their
   // own block).
   const showSpinner = !['done', 'error', 'blocked'].includes(job.status);
-  const spinner = showSpinner ? '<span class="detail__progress-spinner" aria-label="Đang xử lý"></span>' : '';
+  // Inline cat-loader GIF — same asset used by the page overlay + button loader.
+  const spinner = showSpinner ? '<img class="detail__progress-spinner" src="/loading/cat-loader.gif" alt="Đang xử lý">' : '';
   // Phase indicators: small chips showing which pipeline stage the job is in.
   // These are visual cues only — the underlying bar reflects actual progress.
   const phaseHtml = renderPhaseChips(job);
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
-    : `<p class="detail__partial-empty">Đang chờ dữ liệu...</p>`;
+    : `<p class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""> Đang chờ dữ liệu...</p>`;
   return `
     <div class="detail__progress">
       <div class="detail__progress-label"><span class="detail__progress-text">${step}</span>${spinner}</div>

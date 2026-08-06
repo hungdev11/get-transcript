@@ -433,7 +433,7 @@ function buildModal(modal) {
     const timer = setTimeout(() => controller.abort(new Error('timeout')), PING_TIMEOUT_MS);
     saveBtn.disabled = true;
     pingPanel.hidden = false;
-    pingPanel.innerHTML = `<div class="settings-ping-result__loading"><span class="spinner"></span> Đang kiểm tra cấu hình...</div>`;
+    pingPanel.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
 
     const result = await pingConfig({
       providerId: newProvider,

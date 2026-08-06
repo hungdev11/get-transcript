@@ -122,8 +122,10 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     // Hides for terminal states (done/error) and for blocked (paused).
     const showSpinner = isActive && job.status !== 'blocked';
     if (showSpinner) {
-      const spinner = document.createElement('span');
+      const spinner = document.createElement('img');
       spinner.className = 'job-item__spinner';
+      spinner.src = '/loading/cat-loader.gif';
+      spinner.alt = 'Đang xử lý';
       spinner.setAttribute('aria-label', 'Đang xử lý');
       meta.appendChild(spinner);
     }
