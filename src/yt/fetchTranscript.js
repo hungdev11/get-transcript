@@ -236,7 +236,13 @@ function pipeToAudio(videoId, fmt, outFile, onStep) {
         lastStepMs = now;
         const eta = p.etaSeconds > 0 ? formatMmSs(p.etaSeconds) : '?';
         const mb = (p.totalBytes / 1024 / 1024).toFixed(1);
-        onStep(`Đang tải audio... ${p.pct.toFixed(1)}% (${mb} MB) — còn khoảng ${eta}`);
+        // Pass structured object so the worker can update progress + ETA
+        // fields. Step text is still set for UI display.
+        onStep({
+          step: `Đang tải audio... ${p.pct.toFixed(1)}% (${mb} MB) — còn khoảng ${eta}`,
+          progress: p.pct,
+          etaSeconds: p.etaSeconds,
+        });
       }
     });
     ff.stderr.on('data', (d) => { ffStderr += d.toString(); });

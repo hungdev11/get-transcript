@@ -178,7 +178,22 @@ class Worker {
         const fetchResult = await this.fetchTranscript(
           job.videoId,
           job.languages || ['en'],
-          (step) => this._transition(job, { step }),
+          // Step callback may be a string (legacy) or an object { step,
+          // progress?, etaSeconds? } (e.g. yt-dlp download progress).
+          // Translate object into the right job fields so the UI sees ETA.
+          (step) => {
+            if (typeof step === 'object' && step !== null) {
+              const patch = {};
+              if (step.step) patch.step = step.step;
+              if (typeof step.progress === 'number') {
+                // Map download progress to 30-60% band (chunks start at 30+).
+                patch.progress = Math.round(30 + (step.progress / 100) * 30);
+              }
+              if (typeof step.etaSeconds === 'number') patch.etaSeconds = step.etaSeconds;
+              return this._transition(job, patch);
+            }
+            return this._transition(job, { step });
+          },
           {
             onChunkDone: async (chunkIdx, chunkResult, totalChunks) => {
               // First chunk callback — initialize tracking

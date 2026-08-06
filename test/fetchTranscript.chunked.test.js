@@ -288,7 +288,8 @@ describe('fetchTranscript chunked path', () => {
   test('audio download emits ETA step callback (regression: long videos)', async () => {
     // For long videos, the audio download phase can take 10+ minutes. Without
     // ETA feedback, the UI looks frozen. Verify the step callback receives
-    // progress updates with percentage + ETA when yt-dlp emits progress lines.
+    // a structured object { step, progress, etaSeconds } so the worker can
+    // update the job's progress + ETA fields.
     require('child_process').execFile.ffprobeDuration = 20 * 60;
     const steps = [];
     // Simulate yt-dlp emitting progress lines on stderr.
@@ -299,12 +300,16 @@ describe('fetchTranscript chunked path', () => {
     ];
     try {
       await fetchTranscript('abc', ['vi'], (s) => steps.push(s));
-      // The ETA step should appear at least once. The first step is "Đang tải
-      // audio..." (no ETA yet), and subsequent steps include the ETA.
-      const etasteps = steps.filter((s) => s.includes('còn khoảng'));
-      expect(etasteps.length).toBeGreaterThan(0);
-      // The ETA step should include a percentage.
-      expect(etasteps.some((s) => /\d+\.\d+%/.test(s))).toBe(true);
+      // The step callback now receives a structured object so the worker can
+      // update progress + etaSeconds without re-parsing the step text.
+      const progressSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.progress === 'number');
+      expect(progressSteps.length).toBeGreaterThan(0);
+      // ETA fields should be populated.
+      const etaSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.etaSeconds === 'number');
+      expect(etaSteps.length).toBeGreaterThan(0);
+      // Step text should mention ETA for UI display.
+      const stepTextSteps = steps.filter((s) => s && typeof s === 'object' && typeof s.step === 'string' && s.step.includes('còn khoảng'));
+      expect(stepTextSteps.length).toBeGreaterThan(0);
     } finally {
       require('child_process').execFile.spawnStderrLines = null;
     }
