@@ -370,6 +370,13 @@ function buildModal(modal) {
   }
 
   function primeAiForm(form) {
+    // Dirty flag — set on any AI input change so handleSave can skip the
+    // API-key validation + ping round-trip when the user only edited the
+    // Prompt tab. Without this, "lưu prompt" forces the user to also set
+    // an API key even when they're not changing any AI config.
+    form._aiDirty = false;
+    const markAiDirty = () => { form._aiDirty = true; };
+
     const providerSelect = form.querySelector('#settings-provider');
     const modelSelect = form.querySelector('#settings-model');
     const customWrap = form.querySelector('#settings-custom-model-wrap');
@@ -377,6 +384,18 @@ function buildModal(modal) {
     const statusEl = form.querySelector('#settings-model-status');
     const enableBaseurl = form.querySelector('#settings-enable-baseurl');
     const baseurlWrap = form.querySelector('#settings-baseurl-wrap');
+    const apiKeyInput = form.querySelector('input[name="apiKey"]');
+    const baseURLInput = form.querySelector('input[name="baseURL"]');
+    const customModelInput = form.querySelector('input[name="customModelInput"]');
+
+    // Any keystroke on an AI input marks the form dirty. Key change also
+    // marks dirty so a fresh paste-then-save path requires ping.
+    providerSelect.addEventListener('change', () => markAiDirty());
+    modelSelect.addEventListener('change', () => markAiDirty());
+    if (apiKeyInput) apiKeyInput.addEventListener('input', () => markAiDirty());
+    if (baseURLInput) baseURLInput.addEventListener('input', () => markAiDirty());
+    if (customModelInput) customModelInput.addEventListener('input', () => markAiDirty());
+    if (enableBaseurl) enableBaseurl.addEventListener('change', () => markAiDirty());
 
     providerSelect.addEventListener('change', async () => {
       const newProviderId = providerSelect.value;
@@ -657,7 +676,35 @@ function buildModal(modal) {
     const aiForm = renderedPane.get('ai');
     const promptForm = renderedPane.get('prompt');
 
-    // ----- AI fields -----
+    // ----- Prompt fields (always persisted regardless of AI state) -----
+    const promptData = new FormData(promptForm);
+    const newDefaultPrompt = String(promptData.get('defaultPrompt') || '');
+    const newCustomPrompt = String(promptData.get('customPrompt') || '');
+
+    // Decide whether to validate + ping. Skip when no AI field was touched
+    // — saving a prompt change shouldn't require an API key (the previous
+    // behavior forced users to set up AI before they could change prompts,
+    // which was the root cause of "save does nothing on Prompt tab").
+    // _aiDirty is set by primeAiForm on any AI input change and reset on
+    // every form rebuild. The lazy-built AI form starts with _aiDirty=false.
+    const aiDirty = aiForm._aiDirty === true;
+    const pingPanel = aiForm.querySelector('#settings-ping-result');
+
+    if (!aiDirty) {
+      // ----- Prompt-only save: persist prompt, skip validation + ping -----
+      setConfig({ defaultPrompt: newDefaultPrompt, customPrompt: newCustomPrompt });
+      try {
+        window.dispatchEvent(new CustomEvent('prompt-config-changed'));
+      } catch {}
+      showToast('Đã lưu cấu hình prompt', 'success');
+      // Reset cached pane so next open shows the persisted values.
+      renderedPane.delete('prompt');
+      primedPane.delete('prompt');
+      close();
+      return;
+    }
+
+    // ----- AI fields (only when dirty) -----
     const aiData = new FormData(aiForm);
     const newProvider = String(aiData.get('provider') || 'gemini');
     const modelChoice = String(aiData.get('model') || '');
@@ -675,14 +722,8 @@ function buildModal(modal) {
     const newKey = String(aiData.get('apiKey') || '').trim();
     const cleanedNewKey = sanitizeKeyInline(newKey);
 
-    // ----- Prompt fields -----
-    const promptData = new FormData(promptForm);
-    const newDefaultPrompt = String(promptData.get('defaultPrompt') || '');
-    const newCustomPrompt = String(promptData.get('customPrompt') || '');
-
     // ----- Validation -----
     const effectiveKey = cleanedNewKey || getKey(newProvider);
-    const pingPanel = aiForm.querySelector('#settings-ping-result');
     if (!effectiveKey) {
       const oldProvider = getConfig().provider;
       const otherSavedKeys = Object.entries(readKeys())
@@ -692,9 +733,7 @@ function buildModal(modal) {
         ? `<br><small>Bạn đã có key cho ${otherSavedKeys.join(', ')} — key này không dùng được cho ${escapeHtml(preset.label)}. Lấy key mới tại <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">${escapeHtml(preset.label)}</a>.</small>`
         : '';
       // Surface in the SHELL feedback panel so the error is visible
-      // regardless of which tab is active. Without this, users on the
-      // Prompt tab would see "nothing happens" because the AI form's
-      // in-tab ping panel is invisible from Prompt.
+      // regardless of which tab is active.
       if (feedbackHolder.el) {
         feedbackHolder.el.hidden = false;
         feedbackHolder.el.innerHTML = `
@@ -702,8 +741,7 @@ function buildModal(modal) {
             ❌ Thiếu API key cho ${escapeHtml(preset.label)}. Dán key vào ô phía trên (tab AI) trước khi lưu.${hint}
           </div>`;
       }
-      // Also surface in the AI tab's own panel for users who happen to be
-      // looking at it (no-op if AI form is hidden).
+      // Also surface in the AI tab's own panel.
       pingPanel.hidden = false;
       pingPanel.innerHTML = `
         <div class="settings-ping-result__error">
