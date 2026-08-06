@@ -202,12 +202,12 @@
   <main class="welcome">
     <div class="welcome__hero">
       <h1 class="welcome__title">🎬 YouTube Transcript</h1>
-      <p class="welcome__subtitle">Tóm tắt video YouTube bằng AI Gemini</p>
+      <p class="welcome__subtitle">Tóm tắt video YouTube bằng AI</p>
     </div>
 
     <div class="card">
       <ul class="features">
-        <li>Tóm tắt tự động bằng Gemini AI</li>
+        <li>Tóm tắt tự động bằng AI</li>
         <li>Click <code>[mm:ss]</code> để nhảy đến đoạn đó trong video</li>
         <li>Hỏi đáp về nội dung video</li>
       </ul>
@@ -217,16 +217,26 @@
     </div>
 
     <div class="card steps">
-      <h2>Bước 1 — Lấy Gemini API key (miễn phí)</h2>
+      <h2>Bước 1 — Chọn provider và lấy API key</h2>
+      <label class="welcome__provider">
+        <span>Bạn muốn dùng provider nào?</span>
+        <select id="provider-select">
+          <option value="gemini">Google Gemini (miễn phí, dễ nhất)</option>
+          <option value="anthropic">Anthropic Claude (cần thẻ)</option>
+          <option value="openai">OpenAI (cần thẻ)</option>
+        </select>
+        <small>Bạn có thể đổi provider trong Settings bất cứ lúc nào.</small>
+      </label>
       <ol>
-        <li>Click nút bên dưới</li>
-        <li>Đăng nhập Google (nếu chưa)</li>
-        <li>Click "Create API key"</li>
-        <li>Copy key (bắt đầu bằng <code>AIza...</code>)</li>
+        <li>Click nút bên dưới — mở trang lấy key của provider đã chọn</li>
+        <li>Đăng nhập / tạo tài khoản nếu cần</li>
+        <li>Click "Create" / "Generate" key</li>
+        <li>Copy key (độ dài thường 30–200 ký tự)</li>
       </ol>
       <a
+        id="key-link"
         class="btn btn--primary"
-        href="https://aistudio.google.com/apikey"
+        href="#"
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -263,10 +273,11 @@
     <section class="card faq">
       <h2>Câu hỏi thường gặp</h2>
       <div class="faq__item">
-        <p class="faq__q">API key có miễn phí không?</p>
+        <p class="faq__q">API key là gì, lấy ở đâu?</p>
         <p class="faq__a">
-          Có. Google cung cấp free tier (15 RPM, 1M TPM) — đủ cho vài chục
-          video/ngày.
+          Mỗi provider (Gemini, Claude, OpenAI) có trang lấy key riêng — nhấn
+          nút ở Bước 1 để mở trang lấy key của provider bạn đã chọn. Có thể đổi
+          provider trong Settings bất cứ lúc nào.
         </p>
       </div>
       <div class="faq__item">
@@ -277,10 +288,10 @@
         </p>
       </div>
       <div class="faq__item">
-        <p class="faq__q">Tại sao không có sẵn key?</p>
+        <p class="faq__q">Provider nào miễn phí?</p>
         <p class="faq__a">
-          Vì app gọi Gemini từ trình duyệt của bạn — dùng IP của bạn, tránh bị
-          IP-block server.
+          Gemini có free tier thoải mái. Anthropic và OpenAI cần thẻ thanh toán
+          (thường có free credits cho tài khoản mới).
         </p>
       </div>
     </section>
@@ -290,22 +301,40 @@
   </main>
 
   <script type="module">
-    // Inline ESM — no bundler dependency. Saves onboarding state to localStorage
-    // and redirects to /. Mirrors the same localStorage key the rest of the
-    // app reads via summarize-client.mjs:getKey()/setKey().
+    // Inline ESM — no bundler dependency. PROVIDERS is shared with the main
+    // app via /js/providers.mjs (served as a static asset). Saves onboarding
+    // state to localStorage (llmKeys JSON map + summarizeCfg.provider) and
+    // redirects to /. The legacy 'geminiKey' string is migrated on first
+    // read inside summarize-client.mjs:migrate().
 
-    const KEY_STORAGE = 'geminiKey';
+    import { PROVIDERS } from '/js/providers.mjs';
+
+    const KEY_STORAGE = 'llmKeys';
+    const CFG_STORAGE = 'summarizeCfg';
     const ONBOARDING_FLAG = 'hasSeenOnboarding';
-    const MIN_KEY_LENGTH = 20; // real Gemini keys are ~39 chars
+    const MIN_KEY_LENGTH = 20;
     const MAX_KEY_LENGTH = 500;
 
-    function setKey(key) {
+    let activeProviderId = 'gemini';
+
+    function setProvider(providerId) {
+      // Persist provider choice so the main app picks it up.
       try {
-        localStorage.setItem(KEY_STORAGE, key);
+        const cur = JSON.parse(localStorage.getItem(CFG_STORAGE) || '{}');
+        cur.provider = providerId;
+        localStorage.setItem(CFG_STORAGE, JSON.stringify(cur));
+      } catch {}
+    }
+
+    function setKeyForProvider(providerId, key) {
+      try {
+        const cur = JSON.parse(localStorage.getItem(KEY_STORAGE) || '{}');
+        cur[providerId] = key;
+        localStorage.setItem(KEY_STORAGE, JSON.stringify(cur));
+        return { ok: true };
       } catch (err) {
         return { ok: false, error: 'Trình duyệt không lưu được — kiểm tra cài đặt private/incognito.' };
       }
-      return { ok: true };
     }
 
     function setOnboardingFlag() {
@@ -318,9 +347,9 @@
 
     function validate(key) {
       const trimmed = key.trim();
-      if (!trimmed) return 'Vui lòng dán API key trước';
-      if (trimmed.length < MIN_KEY_LENGTH) return 'Key quá ngắn — Gemini key thường dài ~39 ký tự';
-      if (trimmed.length > MAX_KEY_LENGTH) return 'Key quá dài — key Gemini ~39 ký tự';
+      if (!trimmed) return 'Vui lòng dán API key trư�c';
+      if (trimmed.length < MIN_KEY_LENGTH) return 'Key quá ngắn — kiểm tra lại khi đã copy đủ';
+      if (trimmed.length > MAX_KEY_LENGTH) return 'Key quá dài — chắc bạn paste thừa';
       return null;
     }
 
@@ -328,12 +357,29 @@
     const saveBtn = document.getElementById('save-btn');
     const skipLink = document.getElementById('skip-link');
     const errorEl = document.getElementById('key-error');
+    const providerSelect = document.getElementById('provider-select');
+    const keyLink = document.getElementById('key-link');
+
+    function applyProviderPreset(providerId) {
+      activeProviderId = providerId;
+      const preset = PROVIDERS[providerId];
+      if (!preset) return;
+      input.placeholder = preset.keyPlaceholder;
+      keyLink.href = preset.keyURL;
+      keyLink.textContent = `🔑 Lấy API key miễn phí tại ${preset.label} ↗`;
+    }
 
     function updateButtonState() {
       const trimmed = input.value.trim();
       saveBtn.disabled = trimmed.length < MIN_KEY_LENGTH;
       if (errorEl.textContent && trimmed) errorEl.textContent = '';
     }
+
+    providerSelect.addEventListener('change', () => {
+      applyProviderPreset(providerSelect.value);
+      setProvider(providerSelect.value);
+      updateButtonState();
+    });
 
     input.addEventListener('input', updateButtonState);
     input.addEventListener('focus', () => {
@@ -349,11 +395,12 @@
         input.focus();
         return;
       }
-      const result = setKey(input.value.trim());
+      const result = setKeyForProvider(activeProviderId, input.value.trim());
       if (!result.ok) {
         errorEl.textContent = result.error;
         return;
       }
+      setProvider(activeProviderId);
       setOnboardingFlag();
       window.location.href = '/';
     });
@@ -371,6 +418,15 @@
         saveBtn.click();
       }
     });
+
+    // Initialize from existing localStorage if present.
+    try {
+      const cfg = JSON.parse(localStorage.getItem(CFG_STORAGE) || '{}');
+      if (cfg.provider && PROVIDERS[cfg.provider]) {
+        providerSelect.value = cfg.provider;
+      }
+    } catch {}
+    applyProviderPreset(providerSelect.value);
 
     // Auto-focus on load (deferred one frame so screen-reader users hear
     // the page first; spec note: not in spec but harmless).

@@ -125,37 +125,37 @@ function attachRoutes(app, { store, bus, worker, promptsDir, expand, getVideoMet
   });
 
   // Toggle selection (checkbox) + summary/Q&A fields
+  //
+  // STUB for client-owned fields: `summary`, `summaryModel`, `summaryPrompt`,
+  // `summarizedAt`, `qaHistory`, `suggestedQuestions` are now persisted in the
+  // user's IndexedDB (see public/js/db.mjs). The server still accepts PATCH
+  // for these fields, but does NOT persist them. The browser sends a sentinel
+  // string like '[local-only]' so legacy logs still see the call. Real
+  // persistence is the browser's job.
   app.patch('/api/jobs/:id', async (req, res) => {
     const job = store.get(req.params.id);
     if (!job) return res.status(404).json({ error: 'Không tìm thấy job', code: 'NOT_FOUND' });
     const patch = {};
     const b = req.body || {};
     if (typeof b.selected === 'boolean') patch.selected = b.selected;
-    if (typeof b.summary === 'string') patch.summary = b.summary;
-    if (typeof b.summaryModel === 'string') patch.summaryModel = b.summaryModel.trim();
-    if (typeof b.summaryPrompt === 'string') patch.summaryPrompt = b.summaryPrompt.trim();
-    if (typeof b.summarizedAt === 'number') patch.summarizedAt = b.summarizedAt;
-    if (Array.isArray(b.suggestedQuestions)) {
-      patch.suggestedQuestions = b.suggestedQuestions
-        .filter(s => typeof s === 'string')
-        .map(s => s.trim())
-        .filter(Boolean)
-        .slice(0, 5);
+    // Drop the client-owned fields silently. They're allowed in the request
+    // body for backward-compat, but we don't write them to disk.
+    const dropped = [];
+    for (const k of ['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt', 'qaHistory', 'suggestedQuestions']) {
+      if (k in b) dropped.push(k);
     }
-    if (Array.isArray(b.qaHistory)) {
-      // Cap entries at 50 to avoid pathological growth; keep role + text only.
-      patch.qaHistory = b.qaHistory
-        .filter(h => h && (h.role === 'user' || h.role === 'model' || h.role === 'assistant') && typeof h.text === 'string')
-        .map(h => ({ role: h.role, text: h.text }))
-        .slice(-50);
+    if (Object.keys(patch).length === 0 && dropped.length === 0) {
+      // Truly empty body — keep the legacy 400 contract.
+      return res.status(400).json({ error: 'Không có trường hợp lệ', code: 'INVALID_PATCH' });
     }
     if (Object.keys(patch).length === 0) {
-      return res.status(400).json({ error: 'Không có trường hợp lệ', code: 'INVALID_PATCH' });
+      // Only client-owned fields were sent. Echo 200; nothing to persist.
+      return res.json({ ok: true, ignored: dropped, _ignored: dropped });
     }
     const updated = await store.update(job.id, patch);
     bus.emit('job.updated', updated);
     bus.emit('stats.changed', computeStats(store));
-    res.json(updated);
+    res.json({ ...updated, ignored: dropped, _ignored: dropped });
   });
 
   // Worker pause/resume
@@ -278,9 +278,9 @@ function attachRoutes(app, { store, bus, worker, promptsDir, expand, getVideoMet
     res.json(computeStats(store));
   });
 
-  // ---- Summarize (Gemini) ----
+  // ---- Summarize (browser-side LLM) ----
 
-  // List available prompt templates (full content for browser-side Gemini calls)
+  // List available prompt templates (full content for browser-side LLM calls)
   app.get('/api/prompts', async (req, res) => {
     try {
       const all = await listPrompts(promptsDir);

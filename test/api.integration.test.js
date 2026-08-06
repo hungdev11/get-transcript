@@ -273,7 +273,7 @@ describe('API integration', () => {
     expect(p.content.length).toBeGreaterThan(20);
   });
 
-  test('PATCH /api/jobs/:id accepts summary fields', async () => {
+  test('PATCH /api/jobs/:id STUB: client-owned summary fields are ignored', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
       summary: '## Heading\nbody',
@@ -282,36 +282,45 @@ describe('API integration', () => {
       summarizedAt: 1234567890,
     });
     expect(res.status).toBe(200);
-    expect(res.body.summary).toContain('Heading');
-    expect(res.body.summaryModel).toBe('gemini-2.5-flash');
-    expect(res.body.summarizedAt).toBe(1234567890);
+    // Server echoes 200 but does NOT persist the client-owned fields.
+    expect(res.body._ignored).toEqual(
+      expect.arrayContaining(['summary', 'summaryModel', 'summaryPrompt', 'summarizedAt'])
+    );
+    // The on-disk job has no summary now.
+    const stored = store.get(created.body.id);
+    expect(stored.summary).toBeNull();
+    expect(stored.summaryModel).toBeNull();
   });
 
-  test('PATCH /api/jobs/:id accepts suggestedQuestions', async () => {
+  test('PATCH /api/jobs/:id STUB: suggestedQuestions is ignored', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
     const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
       suggestedQuestions: ['q1', 'q2', 'q3'],
     });
     expect(res.status).toBe(200);
-    expect(res.body.suggestedQuestions).toEqual(['q1', 'q2', 'q3']);
+    expect(res.body._ignored).toContain('suggestedQuestions');
+    expect(store.get(created.body.id).suggestedQuestions).toBeUndefined();
   });
 
-  test('PATCH /api/jobs/:id accepts qaHistory and strips unknown fields', async () => {
+  test('PATCH /api/jobs/:id STUB: qaHistory is ignored', async () => {
     const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
-    const history = [
-      { role: 'user', text: 'Q1?', ts: 12345 },
-      { role: 'model', text: 'A1.', leaked: 'server-side' },
-      { role: 'assistant', text: 'A2.' },
-      { role: 'hacker', text: 'should be dropped' },
-      { role: 'user', text: 42 },
-    ];
-    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({ qaHistory: history });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      qaHistory: [{ role: 'user', text: 'Q?' }, { role: 'model', text: 'A.' }],
+    });
     expect(res.status).toBe(200);
-    expect(res.body.qaHistory).toEqual([
-      { role: 'user', text: 'Q1?' },
-      { role: 'model', text: 'A1.' },
-      { role: 'assistant', text: 'A2.' },
-    ]);
+    expect(res.body._ignored).toContain('qaHistory');
+    expect(store.get(created.body.id).qaHistory).toBeUndefined();
+  });
+
+  test('PATCH /api/jobs/:id STUB: only client-owned fields → 200 ok, ignored[]', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    const res = await request(app).patch(`/api/jobs/${created.body.id}`).send({
+      summary: 'should be dropped',
+      qaHistory: [{ role: 'user', text: 'drop' }],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.ignored).toEqual(expect.arrayContaining(['summary', 'qaHistory']));
   });
 
   test('POST /api/jobs/:id/summarize no longer exists (returns 404)', async () => {

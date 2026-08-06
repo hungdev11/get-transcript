@@ -65,4 +65,4 @@ async function expand({ videoId, playlistId, isMix }) {
   throw new Error('Cần videoId hoặc playlistId');
 }
 
-module.exports = { expand, runYtDlp };
+module.exports = { expand, runYtDlp, getVideoMeta, getPlaylistItems };

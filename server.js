@@ -9,7 +9,7 @@ const { expand, getVideoMeta, getPlaylistItems } = require('./src/yt/expand');
 const { fetchTranscript } = require('./src/yt/fetchTranscript');
 const { computeStats } = require('./src/api/sse');
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3367;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const TRANSCRIPTS_DIR = process.env.TRANSCRIPTS_DIR || path.join(__dirname, 'transcripts');
 const PROMPTS_DIR = process.env.PROMPTS_DIR || path.join(__dirname, 'prompts');

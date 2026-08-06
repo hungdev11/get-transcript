@@ -3,5 +3,8 @@ data/jobs.json
 data/jobs.json.tmp
 transcripts/
 .whisper_audio/
+.superpowers/
+.yt_subs/
+__pycache__/
 .DS_Store
 *.log

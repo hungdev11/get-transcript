@@ -80,6 +80,23 @@ function readKeys() {
   if (store) {
     try { parsed = JSON.parse(store.getItem(KEY_STORAGE) || '{}') || {}; } catch { parsed = {}; }
   }
+  // Self-heal flipped entries from the legacy setKey(key, providerId) bug.
+  // If a stored entry has a key that is NOT a known provider id but a value
+  // that IS, the map is inverted — swap it. Idempotent and tolerant: only
+  // fixes entries that match the broken shape, leaves correct entries alone.
+  // See summarize-client.mjs setKey(providerId, key) for the rationale.
+  const providerIdSet = new Set(PROVIDER_IDS);
+  let healed = false;
+  for (const k of Object.keys(parsed)) {
+    if (providerIdSet.has(k)) continue; // already correct shape
+    const v = parsed[k];
+    if (typeof v === 'string' && providerIdSet.has(v) && !parsed[v]) {
+      parsed[v] = k;
+      delete parsed[k];
+      healed = true;
+    }
+  }
+  if (healed && store) store.setItem(KEY_STORAGE, JSON.stringify(parsed));
   const keys = {};
   for (const id of PROVIDER_IDS) keys[id] = parsed[id] || undefined;
   return keys;
@@ -101,12 +118,30 @@ function getKey(providerId) {
   return readKeys()[id] ?? null;
 }
 
-function setKey(key) {
-  const id = activeProvider();
+// (providerId, key) — same order as clearKey(providerId). The earlier
+// (key, providerId) order was counter-intuitive: every call site ended up
+// writing `setKey(newProvider, newKey)`, which silently stored the new
+// key value under the new provider ID as a literal key. Result was a
+// flipped storage map like {"sk-Dz23…": "anthropic"} — the real slot
+// never got the key, so re-opening the modal showed "Chưa có key".
+function setKey(providerId, key) {
+  const id = providerId || activeProvider();
   const keys = readKeys();
-  if (key) keys[id] = key;
+  const cleaned = sanitizeKey(key);
+  if (cleaned) keys[id] = cleaned;
   else delete keys[id];
   writeKeys(keys);
+}
+
+// Strip whitespace, newlines, BOM, and wrapping quotes — common artifacts
+// from copying keys out of an email or browser address bar. Leaves real
+// content untouched; rejects keys that become empty after cleaning.
+function sanitizeKey(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/^﻿/, '')        // BOM
+    .replace(/[\s\r\n\t]+/g, '') // all whitespace
+    .replace(/^['"`]+|['"`]+$/g, ''); // wrapping quotes
 }
 
 function clearKey(providerId) {
@@ -333,7 +368,7 @@ async function callLLM({ apiKey, providerId, model, baseURL, systemPrompt, userT
 
 // Centralised NO_API_KEY guard + provider/model plumbing. The 3 public callers
 // (summarize / generateSuggestedQuestions / askQuestion) go through here.
-async function withLLM({ systemPrompt, userText, history }) {
+async function withLLM({ systemPrompt, userText, history, signal }) {
   const cfg = getConfig();
   const providerId = cfg.provider;
   const apiKey = getKey(providerId);
@@ -350,12 +385,13 @@ async function withLLM({ systemPrompt, userText, history }) {
     systemPrompt,
     userText,
     history,
+    signal,
   });
 }
 
 // ----- Public callers ----------------------------------------------------------
 
-async function summarize({ promptContent, transcript }) {
+async function summarize({ promptContent, transcript, signal }) {
   const cfg = getConfig();
   // customPrompt (user textarea) wins over the server-supplied prompt template
   // when non-empty — gives the user full control without leaving the app.
@@ -364,6 +400,7 @@ async function summarize({ promptContent, transcript }) {
   const summary = await withLLM({
     systemPrompt: augmented,
     userText: transcript,
+    signal,
   });
   return {
     summary,
@@ -372,14 +409,22 @@ async function summarize({ promptContent, transcript }) {
   };
 }
 
-const SUGGEST_PROMPT = `Đọc transcript và đề xuất 3 câu hỏi ngắn (< 12 từ/câu) về các điểm quan trọng nhất. Trả về JSON array.`;
+const SUGGEST_PROMPT = `Dựa trên tóm tắt video, đề xuất 3 câu hỏi ngắn (< 12 từ/câu) về các điểm quan trọng nhất mà người xem có thể muốn hỏi thêm. Trả về JSON array.`;
 
-const QA_SYSTEM_PROMPT = `Bạn là trợ lý trả lời câu hỏi về transcript sau. Trả lời ngắn gọn, tiếng Việt.`;
+const QA_SYSTEM_PROMPT = `Bạn là trợ lý trả lời câu hỏi về nội dung một video YouTube (tiếng Việt).
+Trước khi trả lời, đánh giá câu hỏi có liên quan nội dung video không. Nếu không, trả lời đúng câu: "Câu hỏi này không liên quan đến nội dung video." Không giải thích thêm.
+Nếu có liên quan, trả lời ngắn gọn dựa trên tóm tắt và đoạn transcript được cung cấp.`;
 
-async function generateSuggestedQuestions(transcript) {
+const REFUSAL_TEXT = 'Câu hỏi này không liên quan đến nội dung video.';
+
+function isRefusal(answer) {
+  return typeof answer === 'string' && answer.trim().startsWith(REFUSAL_TEXT);
+}
+
+async function generateSuggestedQuestions({ summary }) {
   const text = await withLLM({
     systemPrompt: SUGGEST_PROMPT,
-    userText: transcript,
+    userText: summary,
   });
   // Strip ```json fences
   const cleaned = text.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
@@ -391,8 +436,20 @@ async function generateSuggestedQuestions(transcript) {
 }
 
 async function askQuestion({ transcript, summary, question, history = [] }) {
-  const userText = `${transcript}\n\n---\n\nTÓM TẮT:\n${summary}\n\n---\n\nCÂU HỎI:\n${question}`;
-  const newHistory = [...history, { role: 'user', text: userText }];
+  // Context strategy: send summary + best-overlap chunk of the transcript.
+  // Transcript is typically 10× larger than the summary; picking the most
+  // relevant paragraph cuts tokens by ~80% on long videos while keeping the
+  // LLM grounded in the actual content (not just the summary).
+  const chunk = pickChunk(transcript, question);
+  const parts = [`TÓM TẮT:\n${summary}`];
+  if (chunk) parts.push(`ĐOẠN LIÊN QUAN:\n${chunk}`);
+  parts.push(`CÂU HỎI:\n${question}`);
+  const userText = parts.join('\n\n---\n\n');
+
+  // History stores ONLY the question, not the full prompt. The bubble UI
+  // renders history text directly — leaking `TÓM TẮT:` / `ĐOẠN LIÊN QUAN:`
+  // into the chat is noise the user does not want to see.
+  const newHistory = [...history, { role: 'user', text: question }];
   const answer = await withLLM({
     systemPrompt: QA_SYSTEM_PROMPT,
     userText,
@@ -400,6 +457,239 @@ async function askQuestion({ transcript, summary, question, history = [] }) {
   });
   newHistory.push({ role: 'model', text: answer });
   return { answer, history: newHistory };
+}
+
+// ---- Chunk selection ---------------------------------------------------------
+//
+// `pickChunk` returns the transcript paragraph that overlaps the question most
+// (Jaccard on whitespace tokens). Output is capped at `budget` chars so we
+// don't blow up the LLM context. Falls back to the first chunk if the
+// transcript is short or no overlap is detected.
+
+function tokenize(s) {
+  return String(s || '').toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function jaccard(a, b) {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  if (setA.size === 0 && setB.size === 0) return 0;
+  let inter = 0;
+  for (const x of setA) if (setB.has(x)) inter++;
+  const union = setA.size + setB.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+function splitByParagraph(text, maxChunk = 500) {
+  const out = [];
+  const paras = String(text || '').split(/\n\s*\n+/).map(p => p.trim()).filter(Boolean);
+  for (const p of paras) {
+    if (p.length <= maxChunk) {
+      out.push(p);
+    } else {
+      // Long paragraph — split on sentence boundaries, then hard cap.
+      let buf = '';
+      for (const sent of p.split(/(?<=[.!?])\s+/)) {
+        if (buf.length + sent.length + 1 > maxChunk && buf) {
+          out.push(buf);
+          buf = sent;
+        } else {
+          buf = buf ? `${buf} ${sent}` : sent;
+        }
+      }
+      if (buf) out.push(buf);
+    }
+  }
+  return out;
+}
+
+function pickChunk(transcript, question, budget = 1500) {
+  if (!transcript || typeof transcript !== 'string') return '';
+  const chunks = splitByParagraph(transcript);
+  if (chunks.length === 0) return '';
+  if (chunks.length === 1) return chunks[0].slice(0, budget);
+
+  const qTokens = tokenize(question);
+  let best = chunks[0];
+  let bestScore = -1;
+  for (const c of chunks) {
+    const s = jaccard(tokenize(c), qTokens);
+    if (s > bestScore) {
+      bestScore = s;
+      best = c;
+    }
+  }
+  return best.slice(0, budget);
+}
+
+// ----- Model listing + config ping ---------------------------------------------
+//
+// `listModels` returns the set of models a provider currently exposes. Used by
+// the Settings modal to populate the Model dropdown dynamically. OpenAI + Gemini
+// expose a list endpoint; Anthropic does not, so we fall back to the hardcoded
+// `preset.models` and mark the result with `fallback:'preset'` so the UI can
+// label it accordingly.
+//
+// `pingConfig` sends the cheapest possible completion to verify a (key + baseURL
+// + model) combo works before the user kicks off a real summarize. Both funcs
+// share the same 8s timeout + abort-signal convention.
+
+const PING_TIMEOUT_MS = 8000;
+
+function withTimeout(signal, onTimeout) {
+  // Combine caller-provided abort with our own timeout into a single signal.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error('timeout')), PING_TIMEOUT_MS);
+  if (signal) {
+    if (signal.aborted) ctrl.abort(signal.reason);
+    else signal.addEventListener('abort', () => ctrl.abort(signal.reason), { once: true });
+  }
+  onTimeout && onTimeout(timer);
+  return ctrl.signal;
+}
+
+function classifyAbort(err) {
+  if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
+    return { ok: false, error: `Timeout sau ${PING_TIMEOUT_MS / 1000}s` };
+  }
+  return null;
+}
+
+export async function listModels(providerId, opts = {}) {
+  const preset = PROVIDERS[providerId];
+  if (!preset) return { ok: false, error: `Unknown provider: ${providerId}` };
+  const { apiKey, baseURL, signal } = opts;
+  // No key → use the preset list silently. Earlier we issued the request
+  // anyway and got a 403; the modal now checks for a key first, but this
+  // guard catches any other caller (e.g. refresh button) that forgets.
+  if (!apiKey) {
+    return { ok: true, models: [...preset.models], fallback: 'preset' };
+  }
+  const base = (baseURL || preset.defaultBaseURL).replace(/\/$/, '');
+
+  let timer;
+  const sig = withTimeout(signal, (t) => { timer = t; });
+  try {
+    if (providerId === 'gemini') {
+      const url = `${base}/v1beta/models?key=${encodeURIComponent(apiKey ?? '')}`;
+      const res = await fetch(url, { signal: sig });
+      if (!res.ok) {
+        const err = await asError(res);
+        return { ok: false, error: err.message };
+      }
+      const data = await res.json();
+      const models = (data.models ?? [])
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter(Boolean);
+      return { ok: true, models };
+    }
+
+    if (providerId === 'openai') {
+      const url = `${base}/v1/models`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey ?? ''}` },
+        signal: sig,
+      });
+      if (!res.ok) {
+        const err = await asError(res);
+        return { ok: false, error: err.message };
+      }
+      const data = await res.json();
+      const models = (data.data ?? []).map((m) => m.id).filter(Boolean);
+      return { ok: true, models };
+    }
+
+    if (providerId === 'anthropic') {
+      // Expected to 404 — Anthropic doesn't expose /v1/models. Fall through to
+      // the preset list so the user still has something to pick.
+      const url = `${base}/v1/models`;
+      try {
+        const res = await fetch(url, {
+          headers: anthropicHeaders(apiKey ?? ''),
+          signal: sig,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const models = (data.data ?? []).map((m) => m.id).filter(Boolean);
+          if (models.length) return { ok: true, models };
+        }
+      } catch { /* fall through to preset */ }
+      return { ok: true, models: [...preset.models], fallback: 'preset' };
+    }
+
+    return { ok: false, error: `Unknown provider: ${providerId}` };
+  } catch (err) {
+    const aborted = classifyAbort(err);
+    if (aborted) return aborted;
+    return { ok: false, error: err.message || String(err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function pingConfig(opts = {}) {
+  const { providerId, apiKey, baseURL, model, signal } = opts;
+  const preset = PROVIDERS[providerId];
+  if (!preset) return { ok: false, error: `Unknown provider: ${providerId}` };
+  const m = model || preset.defaultModel;
+  const base = (baseURL || preset.defaultBaseURL).replace(/\/$/, '');
+  const t0 = Date.now();
+
+  let timer;
+  const sig = withTimeout(signal, (t) => { timer = t; });
+  try {
+    let res;
+    if (providerId === 'gemini') {
+      const url = `${base}/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey ?? '')}`;
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+          generationConfig: { maxOutputTokens: 1, temperature: 0 },
+        }),
+        signal: sig,
+      });
+    } else if (providerId === 'anthropic') {
+      const url = `${base}/v1/messages`;
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...anthropicHeaders(apiKey ?? '') },
+        body: JSON.stringify({
+          model: m,
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'ping' }],
+        }),
+        signal: sig,
+      });
+    } else if (providerId === 'openai') {
+      const url = `${base}/v1/chat/completions`;
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey ?? ''}` },
+        body: JSON.stringify({
+          model: m,
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'ping' }],
+        }),
+        signal: sig,
+      });
+    } else {
+      return { ok: false, error: `Unknown provider: ${providerId}` };
+    }
+
+    if (!res.ok) {
+      const err = await asError(res);
+      return { ok: false, error: err.message, status: res.status };
+    }
+    return { ok: true, latencyMs: Date.now() - t0 };
+  } catch (err) {
+    const aborted = classifyAbort(err);
+    if (aborted) return aborted;
+    return { ok: false, error: err.message || String(err) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export {
@@ -415,4 +705,7 @@ export {
   summarize,
   generateSuggestedQuestions,
   askQuestion,
+  REFUSAL_TEXT,
+  isRefusal,
+  pickChunk,
 };

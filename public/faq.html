@@ -93,12 +93,24 @@
     </div>
 
     <div class="faq__item">
+      <h2 class="faq__q">Mỗi provider khác nhau thế nào?</h2>
+      <p class="faq__a">
+        App hỗ trợ 3 provider — chọn trong Settings hoặc trên trang welcome:
+      </p>
+      <ul class="faq__a">
+        <li><strong>Google Gemini</strong> — miễn phí, dễ nhất, free tier 15 RPM.</li>
+        <li><strong>Anthropic Claude</strong> — chất lượng cao (Sonnet / Haiku), cần thẻ thanh toán.</li>
+        <li><strong>OpenAI (hoặc tương thích)</strong> — GPT-4o / GPT-4o-mini. Có thể trỏ baseURL sang OpenAI-compatible proxy (Together, Groq, Ollama…) trong Settings.</li>
+      </ul>
+    </div>
+
+    <div class="faq__item">
       <h2 class="faq__q">API key có miễn phí không?</h2>
       <p class="faq__a">
-        Có. Google cung cấp free tier cho Gemini API — khoảng
-        <strong>15 requests/phút</strong> và <strong>1 triệu tokens/phút</strong>.
-        Đủ cho vài chục video/ngày. Nếu cần nhiều hơn, Google cũng có paid tier
-        với quota cao hơn.
+        Tuỳ provider. Google Gemini có free tier thoải mái (15 RPM, 1M TPM —
+        đủ vài chục video/ngày). Anthropic và OpenAI cần thẻ thanh toán, nhưng
+        thường có free credits cho tài khoản mới. Xem pricing page của từng
+        provider để biết chi tiết.
       </p>
     </div>
 
@@ -106,17 +118,17 @@
       <h2 class="faq__q">Key của tôi có an toàn không?</h2>
       <p class="faq__a">
         Key chỉ được lưu trong trình duyệt của bạn (<code>localStorage</code>),
-        không bao giờ gửi lên server của app này. Khi bạn gọi Gemini, request
-        đi thẳng từ trình duyệt tới <code>generativelanguage.googleapis.com</code>
-        — server chỉ xử lý transcript + queue, không thấy key.
+        không bao giờ gửi lên server của app này. Khi bạn gọi LLM, request
+        đi thẳng từ trình duyệt tới endpoint của provider — server chỉ xử lý
+        transcript + queue, không thấy key.
       </p>
     </div>
 
     <div class="faq__item">
       <h2 class="faq__q">Tại sao tôi phải tự lấy API key?</h2>
       <p class="faq__a">
-        Vì app gọi Gemini từ <strong>trình duyệt của bạn</strong>, dùng
-        <strong>IP của bạn</strong>. Mục đích: tránh server bị Google block —
+        Vì app gọi LLM từ <strong>trình duyệt của bạn</strong>, dùng
+        <strong>IP của bạn</strong>. Mục đích: tránh server bị provider block —
         nếu 1 user bị IP-block, các user khác vẫn dùng bình thường (vì IP
         khác nhau). Đổi lại, bạn phải tự cung cấp key thay vì dùng chung key
         của server.
@@ -126,23 +138,22 @@
     <div class="faq__item">
       <h2 class="faq__q">Có tốn tiền không?</h2>
       <p class="faq__a">
-        Free tier đủ dùng cho hầu hết mọi người. Nếu bạn summarize hàng trăm
-        video/ngày hoặc dùng model lớn (Pro thay vì Flash), có thể vượt free
-        quota. Google sẽ tự động chuyển sang trả phí nếu bạn đã enable billing
-        — an toàn nhất là không bật billing cho tới khi thật sự cần.
+        Nếu dùng Gemini, free tier đủ cho hầu hết mọi người. Anthropic và OpenAI
+        charge theo token — vài cent cho mỗi video dài. Tránh bật billing cho
+        tới khi bạn thật sự cần.
       </p>
     </div>
 
     <div class="faq__item">
-      <h2 class="faq__q">Gemini trả lời sai / hallucinate thì sao?</h2>
+      <h2 class="faq__q">AI trả lời sai / hallucinate thì sao?</h2>
       <p class="faq__a">
-        Gemini đôi khi tạo thông tin không có trong transcript ("hallucination").
+        Mọi LLM đôi khi tạo thông tin không có trong transcript ("hallucination").
         Cách giảm thiểu:
       </p>
       <ul class="faq__a">
         <li>Luôn click <code>[mm:ss]</code> để verify quote trong video gốc.</li>
         <li>Đọc lại transcript khi cần trích dẫn chính xác.</li>
-        <li>App đã yêu cầu Gemini kèm timestamp cho mỗi claim — nếu thiếu, đó là dấu hiệu hallucination.</li>
+        <li>App đã yêu cầu AI kèm timestamp cho mỗi claim — nếu thiếu, đó là dấu hiệu hallucination.</li>
       </ul>
     </div>
 
@@ -173,7 +184,7 @@
         Ngoài các prompt có sẵn (<code>books</code>, <code>tldr</code>,
         <code>key-points</code>, <code>outline</code>, <code>deep-dive</code>),
         bạn có thể viết prompt riêng trong Settings → "Prompt tự tạo". Khi ô
-        này có nội dung, prompt của bạn sẽ được gửi thẳng cho Gemini thay cho
+        này có nội dung, prompt của bạn sẽ được gửi thẳng cho AI thay cho
         prompt mặc định.
       </p>
     </div>

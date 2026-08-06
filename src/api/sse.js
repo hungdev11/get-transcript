@@ -1,4 +1,4 @@
-function attachSse(app, bus, store) {
+function attachSse(app, bus, store, getWorker) {
   app.get('/api/events', (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream',
@@ -12,6 +12,7 @@ function attachSse(app, bus, store) {
     res.write(`event: snapshot\ndata: ${JSON.stringify({
       jobs: store.list(),
       stats: computeStats(store),
+      paused: getWorker ? getWorker().paused : false,
     })}\n\n`);
 
     // Subscribe bus
@@ -32,7 +33,7 @@ function attachSse(app, bus, store) {
 }
 
 function computeStats(store) {
-  const counts = { total: 0, queued: 0, expanding: 0, waiting: 0, fetching: 0, done: 0, error: 0, blocked: 0 };
+  const counts = { total: 0, queued: 0, expanding: 0, waiting: 0, fetching: 0, done: 0, error: 0, blocked: 0, skipped: 0 };
   for (const job of store.list()) {
     counts.total++;
     counts[job.status] = (counts[job.status] || 0) + 1;

@@ -937,7 +937,7 @@ async function renderForm(form, onSaved) {
     <label>
       <span>Prompt mặc định</span>
       <select name="defaultPrompt">
-        ${prompts.map(p => `<option value="${p.name}" ${cfg.defaultPrompt === p.name ? 'selected' : ''}>${p.name} — ${p.description.slice(0,60)}</option>`).join('')}
+        ${prompts.map(p => `<option value="${p.name}" ${cfg.defaultPrompt === p.name ? 'selected' : ''}>${p.name}</option>`).join('')}
       </select>
     </label>
     <div class="settings-modal__actions">

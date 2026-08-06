@@ -13,9 +13,11 @@ describe('parseUrl', () => {
     });
   });
 
-  test('link watch kèm playlist', () => {
+  test('link watch kèm playlist → coi như 1 video (bỏ list)', () => {
+    // URLs copied from the address bar often carry ?list= from the "Up next"
+    // context. We treat v+list as a single video, not the full playlist.
     expect(parseUrl('https://www.youtube.com/watch?v=ABC&list=PL123')).toEqual({
-      type: 'playlist', videoId: 'ABC', playlistId: 'PL123', isMix: false
+      type: 'video', videoId: 'ABC', playlistId: null, isMix: false
     });
   });
 

@@ -16,6 +16,7 @@
 import * as sc from '../summarize-client.mjs';
 import { renderMarkdown } from './markdown.js';
 import { api } from '../api.js';
+import { store } from '../store.js';
 
 // jobId -> array of {role: 'user'|'model', text, ts}
 const qnaThreads = new Map();
@@ -68,8 +69,9 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       btn.disabled = true;
       btn.textContent = 'Đang tạo gợi ý...';
       try {
-        const qs = await sc.generateSuggestedQuestions(transcript);
+        const qs = await sc.generateSuggestedQuestions({ summary });
         qnaSuggestions.set(job.id, qs);
+        job.suggestedQuestions = qs;
         renderSuggestions(qs);
         if (onQuestionsUpdated) onQuestionsUpdated(qs);
         renderRegenerateBtn();
@@ -97,9 +99,26 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   const stored = qnaThreads.get(job.id) || (Array.isArray(job.qaHistory) ? job.qaHistory : []);
   qnaThreads.set(job.id, stored);
 
+  // Hash of the history we last rendered. SSE updates + tab switches re-run
+  // mountQaThread — without this guard, innerHTML wipes + re-renders every
+  // time, flickering the bubbles and stealing scroll position. Hashing skips
+  // the no-op re-render so the DOM stays put.
+  let lastRenderedHash = '';
+  const hashItems = (items) => items.map((i) => `${i.role}:${i.text.length}`).join('|');
+
   const renderThread = () => {
-    thread.innerHTML = '';
     const items = qnaThreads.get(job.id) || [];
+    const newHash = hashItems(items);
+    if (newHash === lastRenderedHash) return; // no-op re-render, skip
+    lastRenderedHash = newHash;
+    // Smart scroll: only auto-scroll to bottom if the user is already near
+    // the bottom (they were reading the latest answer) or if the count grew
+    // (a new bubble just arrived). If the user scrolled up to read history,
+    // leave them there — yanking them back to the bottom on every SSE
+    // re-render is infuriating.
+    const wasAtBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+    const prevCount = thread.children.length;
+    thread.innerHTML = '';
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'qa__empty';
@@ -109,18 +128,43 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     }
     for (const item of items) {
       const bubble = document.createElement('div');
-      bubble.className = `qa__bubble qa__bubble--${item.role}`;
+      const refused = item.role === 'model' && sc.isRefusal(item.text || '');
+      bubble.className = `qa__bubble qa__bubble--${item.role}` +
+        (refused ? ' qa__bubble--refused' : '');
       const head = document.createElement('div');
       head.className = 'qa__bubble-head';
       head.textContent = item.role === 'user' ? '❓ Bạn' : `🤖 ${(sc.PROVIDERS[sc.getConfig().provider] || sc.PROVIDERS.gemini).label.split(' ')[0]}`;
+      if (refused) {
+        const tag = document.createElement('span');
+        tag.className = 'qa__bubble-tag';
+        tag.textContent = '🚫 Không liên quan';
+        head.appendChild(tag);
+      }
       const body = document.createElement('div');
       body.className = 'qa__bubble-body';
-      body.innerHTML = renderMarkdown(item.text || '');
+      // Refusal body is plain text (no markdown) so the user sees the
+      // canonical refusal sentence unaltered. Normal answers use markdown.
+      if (refused) {
+        body.textContent = item.text || '';
+      } else {
+        body.innerHTML = renderMarkdown(item.text || '');
+      }
       bubble.appendChild(head);
       bubble.appendChild(body);
       thread.appendChild(bubble);
     }
-    thread.scrollTop = thread.scrollHeight;
+    // Restore scroll position. Two cases:
+    //   a) New bubble arrived (count grew) → snap to bottom.
+    //   b) Re-render for an unrelated reason (SSE update) → keep the user's
+    //      place. Only nudge if they were already near the bottom.
+    const grew = items.length > prevCount;
+    if (grew || wasAtBottom) {
+      thread.scrollTop = thread.scrollHeight;
+    } else if (prevCount === 0) {
+      // First render after mount — start at the bottom so the latest
+      // answer is visible.
+      thread.scrollTop = thread.scrollHeight;
+    }
   };
   renderThread();
 
@@ -161,11 +205,12 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       });
       qnaThreads.set(job.id, newHistory);
       askInput.value = '';
+      job.qaHistory = newHistory;
       renderThread();
-      // Persist chat history to server in the background so it survives reload.
-      api.patchJob(job.id, { qaHistory: newHistory }).catch((err) => {
-        console.warn('Persist qaHistory failed:', err.message);
-      });
+      // Persist chat history locally (IDB). The server PATCH is a stub for
+      // this field — fire-and-forget so legacy logs still see the write.
+      store.saveQaLocal(job.id, newHistory);
+      api.patchJob(job.id, { qaHistory: '[local-only]' }).catch(() => {});
     } catch (err) {
       const code = err.code || (err.body && err.body.code);
       if (code === 'NO_API_KEY') {

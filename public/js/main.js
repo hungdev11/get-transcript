@@ -13,6 +13,11 @@ async function main() {
     console.error('Failed to load jobs:', err);
   }
 
+  // 1b. Enrich each server-known job with locally-cached summary / qa /
+  //     suggested questions (IndexedDB). Should never throw — IDB may be
+  //     unavailable (private mode) and that's fine.
+  await store.loadLocalCache();
+
   // 2. Connect SSE
   api.connectSse((event, data) => {
     switch (event) {
