@@ -117,12 +117,20 @@ async function downloadAudio(videoId, onStep) {
   // Format note: YouTube serves long videos (>12-13h) as DASH with separate
   // audio+video streams. The "bestaudio/best" selector picks one audio-only
   // DASH manifest, which for long videos is often truncated (YouTube's audio
-  // manifests cap around 13h). Prefer the progressive (audio+video combined)
-  // stream which always covers the full timeline; fall back to bestaudio.
-  // Also exclude storyboards (sb0) which can match "best" for some videos.
+  // manifests cap around 13h).
+  //
+  // Strategy: prefer the progressive (audio+video combined) stream which
+  // always covers the full timeline. If ffmpeg is available, post-process
+  // to strip video → audio-only file (saves bandwidth/disk on long videos).
+  // If ffmpeg is missing, fall back to bestaudio/best — known to truncate
+  // very long videos (~13h cap) but still works for short ones.
+  const hasFfmpeg = await checkFfmpeg();
+  const fmt = hasFfmpeg
+    ? 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best'
+    : 'bestaudio[acodec!=none]/bestaudio/best';
   await runYtDlp([
     '--no-playlist',
-    '-f', 'b[acodec!=none][vcodec!=none]/bestaudio[acodec!=none]/bestaudio/best',
+    '-f', fmt,
     '--no-warnings',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
@@ -130,10 +138,72 @@ async function downloadAudio(videoId, onStep) {
   const entries = await fs.readdir(AUDIO_DIR);
   for (const entry of entries) {
     if (entry === `${videoId}.webm` || entry === `${videoId}.m4a` || entry === `${videoId}.mp4` || entry === `${videoId}.mp3`) {
-      return path.join(AUDIO_DIR, entry);
+      const downloaded = path.join(AUDIO_DIR, entry);
+      // If we got a video container (.mp4/.webm from progressive stream),
+      // strip to audio-only via ffmpeg to save disk + speed up transcription.
+      if (hasFfmpeg && (entry.endsWith('.mp4') || entry.endsWith('.webm'))) {
+        const audioOnly = path.join(AUDIO_DIR, `${videoId}.m4a`);
+        try {
+          await stripVideo(downloaded, audioOnly);
+          try { await fs.unlink(downloaded); } catch {}
+          return audioOnly;
+        } catch (err) {
+          // ffmpeg failed — keep the progressive file as-is. Whisper can
+          // read video containers; we just lose the disk savings.
+          console.warn(`stripVideo failed for ${downloaded}:`, err.message);
+          return downloaded;
+        }
+      }
+      return downloaded;
     }
   }
   throw new Error('No audio downloaded');
+}
+
+// Probe whether ffmpeg is on PATH. One-shot probe; the result is cached
+// implicitly (process spawn is cheap). Used to decide format selection + to
+// post-process progressive streams down to audio-only.
+let _ffmpegAvailable = null;
+async function checkFfmpeg() {
+  if (_ffmpegAvailable !== null) return _ffmpegAvailable;
+  try {
+    await execFileP('ffmpeg', ['-version']);
+    _ffmpegAvailable = true;
+  } catch {
+    _ffmpegAvailable = false;
+  }
+  return _ffmpegAvailable;
+}
+
+// Test-only: reset the ffmpeg probe cache so tests can re-probe after
+// mocking ffmpeg availability. Not part of the public API.
+function _resetFfmpegCacheForTesting() {
+  _ffmpegAvailable = null;
+}
+
+// Strip video stream from a container file, keeping only audio.
+// Re-encodes to AAC m4a; falls back to copy codec if AAC fails.
+async function stripVideo(inputPath, outputPath) {
+  try {
+    await execFileP('ffmpeg', [
+      '-y',
+      '-i', inputPath,
+      '-vn',
+      '-c:a', 'aac',
+      '-b:a', '64k',
+      outputPath,
+    ], { maxBuffer: 10 * 1024 * 1024 });
+  } catch (err) {
+    // Fallback: try copy codec (no re-encode) — preserves original audio
+    // stream but may fail if the container doesn't support copy.
+    await execFileP('ffmpeg', [
+      '-y',
+      '-i', inputPath,
+      '-vn',
+      '-c:a', 'copy',
+      outputPath,
+    ], { maxBuffer: 10 * 1024 * 1024 });
+  }
 }
 
 async function transcribeChunk(audioPath, language, videoId, onStep, clip) {
@@ -254,4 +324,4 @@ async function fetchTranscript(videoId, languages = ['en'], onStep, opts = {}) {
   }
 }
 
-module.exports = { fetchTranscript, parseVtt, formatMmSs, ffprobeDuration, CHUNK_THRESHOLD_SEC, transcribeChunk };
+module.exports = { fetchTranscript, parseVtt, formatMmSs, ffprobeDuration, CHUNK_THRESHOLD_SEC, transcribeChunk, _resetFfmpegCacheForTesting };

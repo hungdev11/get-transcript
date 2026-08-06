@@ -39,6 +39,17 @@ jest.mock('child_process', () => {
     let payload;
     if (bin === 'ffprobe') {
       payload = { stdout: String(ffprobeDur), stderr: '' };
+    } else if (bin === 'ffmpeg') {
+      // Tests can flip `mock.ffmpegBroken = true` to simulate ffmpeg missing.
+      if (mock.ffmpegBroken) {
+        const err = Object.assign(new Error('boom'), { code: 'ENOENT' });
+        if (typeof cb === 'function') {
+          setImmediate(() => cb(err));
+          return;
+        }
+        return Promise.reject(err);
+      }
+      payload = { stdout: '', stderr: '' };
     } else if (bin === 'python3' || bin === 'python') {
       // Fail-on-Nth-call knob for the chunk-failure test.
       const failOn = mock.failOnPythonCall;
@@ -94,7 +105,7 @@ jest.mock('fs', () => {
   };
 });
 
-const { fetchTranscript, CHUNK_THRESHOLD_SEC, formatMmSs } = require('../src/yt/fetchTranscript');
+const { fetchTranscript, CHUNK_THRESHOLD_SEC, formatMmSs, _resetFfmpegCacheForTesting } = require('../src/yt/fetchTranscript');
 
 beforeEach(() => {
   execCalls.length = 0;
@@ -248,7 +259,7 @@ describe('fetchTranscript chunked path', () => {
     // YouTube caps DASH audio-only streams around 13h. For long videos the
     // pure bestaudio/best selector downloads a truncated manifest. Fix:
     // prefer the progressive (audio+video combined) stream which always
-    // covers the full timeline.
+    // covers the full timeline. Strips to audio-only via ffmpeg post-process.
     require('child_process').execFile.ffprobeDuration = 20 * 60;
     await fetchTranscript('abc', ['vi'], () => {});
 
@@ -264,5 +275,27 @@ describe('fetchTranscript chunked path', () => {
     // Must not start with bare 'bestaudio/best' — that was the bug that
     // truncated long videos to ~13h.
     expect(formatSel).not.toMatch(/^bestaudio\/best$/);
+  });
+
+  test('audio format selector falls back to bestaudio when ffmpeg missing', async () => {
+    // When ffmpeg isn't available, we can't post-process progressive→audio
+    // and downloading the video stream would be wasteful. Fall back to
+    // bestaudio (which can truncate very long videos but works for most).
+    require('child_process').execFile.ffprobeDuration = 20 * 60;
+    // Reset ffmpeg probe cache + force ffmpeg probe to fail.
+    _resetFfmpegCacheForTesting();
+    require('child_process').execFile.ffmpegBroken = true;
+    try {
+      await fetchTranscript('abc', ['vi'], () => {});
+      const ytDlpCalls = execCalls.filter((c) => c.bin === 'yt-dlp');
+      const audioCall = ytDlpCalls.find((c) => c.args.includes('-f') && c.args.includes('-o') && !c.args.includes('--write-auto-sub'));
+      expect(audioCall).toBeDefined();
+      const formatSel = audioCall.args[audioCall.args.indexOf('-f') + 1];
+      // Fallback chain: bestaudio (audio-only, no video bytes wasted).
+      expect(formatSel).toMatch(/^bestaudio/);
+    } finally {
+      require('child_process').execFile.ffmpegBroken = false;
+      _resetFfmpegCacheForTesting();
+    }
   });
 });
