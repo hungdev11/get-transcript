@@ -91,7 +91,7 @@ function buildModal(modal) {
    * @param {{ initialTab?: 'ai'|'prompt' }} [opts]
    */
   async function open(opts = {}) {
-    if (opts.initialTab && TABS.some((t) => t.id === opts.initialTab)) {
+    if (opts.initialTab && TABS.some((tabSpec) => tabSpec.id === opts.initialTab)) {
       activeTab = opts.initialTab;
     }
     renderShell();
@@ -199,7 +199,7 @@ function buildModal(modal) {
   }
 
   async function switchTab(tabId) {
-    if (!TABS.some((t) => t.id === tabId)) return;
+    if (!TABS.some((tabSpec) => tabSpec.id === tabId)) return;
     activeTab = tabId;
     // Update tab bar visuals.
     for (const btn of modal.querySelectorAll('.settings-tab')) {
