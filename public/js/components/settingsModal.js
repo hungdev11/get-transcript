@@ -44,6 +44,14 @@ const TAB_KEYS = {
   prompt: 'settings.tabPrompt',
 };
 
+// Tab list — ordered. Used by renderShell (tab bar), open({initialTab})
+// (validation), and switchTab (id validation). Labels are i18n-resolved
+// per-tab via TAB_KEYS so the names below stay stable identifiers.
+const TABS = [
+  { id: 'ai' },
+  { id: 'prompt' },
+];
+
 function getSingleton() {
   if (_singleton) return _singleton;
   const modal = document.getElementById('settings-modal');
