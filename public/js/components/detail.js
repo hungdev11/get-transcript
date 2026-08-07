@@ -193,10 +193,13 @@ export function mountDetail() {
     // during the audio-fetch phase (the throttled step callback updates
     // ~once per 2s; without this, the detail's step text would go stale
     // whenever the throttled emit happens to land between progress changes).
-    // summarizingJobId is intentionally NOT in the key — it drives a
-    // persistent sibling banner (bannerEl) toggled outside root, so flipping
-    // it shouldn't force a full panel rebuild.
-    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}`;
+    // summarizingJobId IS now in the key — the banner updates its label to
+    // include the in-flight job's title (line ~207), so when the user
+    // switches to a different video while a summarize is running we need
+    // to re-run render so bannerEl reflects the latest target. The banner
+    // still lives outside `root` and isn't itself rebuilt — this just
+    // gates the display-flip refresh on the right state change.
+    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}|${state2.summarizingJobId || ''}`;
     if (renderKey === lastRenderKey) return;
     lastRenderKey = renderKey;
 
@@ -204,8 +207,25 @@ export function mountDetail() {
 
     // Toggle the persistent banner sibling (defined in mountDetail). No DOM
     // rebuild — just a display flip. Banner stays put across every re-render.
-    const summarizingSelf = state.summarizingJobId === fullJob.id;
-    bannerEl.style.display = summarizingSelf ? '' : 'none';
+    // Earlier the rule was `summarizingJobId === fullJob.id` — that hid the
+    // banner the moment the user clicked another video in the sidebar, which
+    // made "đang tóm tắt" feel unreliable. We now show the banner whenever
+    // ANY summarize is in flight, and reveal the target job title in the
+    // banner text so the user knows which video it's working on. This keeps
+    // the visual signal stable across tab + job switches.
+    const inFlightJob = state.summarizingJobId
+      ? state.jobs.get(state.summarizingJobId)
+      : null;
+    if (state.summarizingJobId) {
+      const jobTitle = inFlightJob?.title || '';
+      const label = jobTitle
+        ? `${t('detail.summarizing')} — ${jobTitle}`
+        : t('detail.summarizing');
+      bannerEl.textContent = label;
+      bannerEl.style.display = '';
+    } else {
+      bannerEl.style.display = 'none';
+    }
 
     // Title + meta
     const titleRow = document.createElement('div');
@@ -425,12 +445,37 @@ export function mountDetail() {
         root.appendChild(playerWrap);
       }
 
-      // Stale-timestamp warning (existing)
+      // Stale-timestamp warning. Surfaces prominently whenever the saved
+      // summary has no `[mm:ss](t:N)` links — either because the chosen
+      // prompt (`1-paragraph`) doesn't request timestamps, or because the
+      // AI drifted on a structured prompt. We now show a stronger prompt
+      // and a one-click "Re-summarize" CTA instead of a quiet inline note.
       const hasTimestamps = fullJob.summary && /\]\(t:\d+\)/.test(fullJob.summary);
       if (fullJob.summary && !hasTimestamps) {
         const warn = document.createElement('div');
-        warn.className = 'detail__warn';
-        warn.textContent = t('detail.summary.noTimestampWarn');
+        warn.className = 'detail__warn detail__warn--no-timestamp';
+        const text = document.createElement('div');
+        text.className = 'detail__warn-text';
+        text.textContent = t('detail.summary.noTimestampWarn');
+        warn.appendChild(text);
+        // Inline re-summarize button so the user can fix the issue without
+        // hunting for the main action above.
+        const cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'btn btn--small';
+        cta.textContent = t('detail.summary.resummarize');
+        cta.addEventListener('click', () => {
+          // doSummarize(btn) inspects the actual summary to decide if it's
+          // re-summarizing. Build a stub button with the same surface so we
+          // can re-enter the flow without duplicating its branches.
+          const fakeBtn = {
+            disabled: false,
+            textContent: '',
+            innerHTML: '',
+          };
+          doSummarize(fakeBtn);
+        });
+        warn.appendChild(cta);
         root.appendChild(warn);
       }
 

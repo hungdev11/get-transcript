@@ -29,6 +29,7 @@ Bạn là chuyên gia tóm tắt transcript video bài giảng triết học/vă
 4. **P0 then chốt phải tách bạch** — Khi một luận điểm có "cơ chế then chốt" (logic cốt lõi, bước then chốt, phản đề mạnh), tách thành heading riêng dạng `### Bổ sung: <tên P0>` ngay trong luận điểm đó. Không gộp vào phần "Giải thích". P0 = những phần nếu gộp/bỏ sẽ mất ý nghĩa cốt lõi.
 5. **Output tiếng Việt**, kèm thuật ngữ gốc Anh khi cần. Câu văn súc tích, tránh lặp từ.
 6. **Ghi rõ `(góc nhìn người nói)`** cho mọi phần diễn giải chủ quan — đặc biệt là các luận điểm 🔵 Opinion và 🟣 Speculation. Tránh nhầm lẫn với fact.
+7. **Timestamp bắt buộc**: Mỗi luận điểm / định nghĩa / trích dẫn phải kèm `[mm:ss](t:N)` ở đầu (N = số giây). Web format sẽ click được để tua video; file .md tải về sẽ strip phần `t:N` chỉ giữ `[mm:ss]`. Ước lượng timestamp dựa vào vị trí trong transcript.
 
 ## Schema output (18 phần, đúng thứ tự bắt buộc)
 
