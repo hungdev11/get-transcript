@@ -235,7 +235,7 @@ async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 65536 },
     }),
   });
 

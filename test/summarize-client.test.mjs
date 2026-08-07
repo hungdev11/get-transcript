@@ -289,7 +289,7 @@ describe('summarize()', () => {
       .rejects.toMatchObject({ code: 'SUMMARIZE_FAILED', status: 429 });
   });
 
-  test('Gemini request includes maxOutputTokens >= 8192 (anti-truncation)', async () => {
+  test('Gemini request includes maxOutputTokens = 65536 (full model max, anti-truncation)', async () => {
     let captured;
     global.fetch = async (url, opts) => {
       captured = { url, opts };
@@ -303,8 +303,11 @@ describe('summarize()', () => {
     const body = JSON.parse(captured.opts.body);
     // Regression: earlier the call sent generationConfig with only temperature,
     // no maxOutputTokens. Gemini's default cap then silently truncated long
-    // summaries mid-word. Set an explicit high cap (matches Anthropic's 8192).
-    expect(body.generationConfig.maxOutputTokens).toBeGreaterThanOrEqual(8192);
+    // summaries mid-word. We now set the full model max (gemini-2.5-flash /
+    // gemini-2.5-pro both cap at 65536) so even 4-hour videos produce a full
+    // summary. The finishReason="MAX_TOKENS" guard still catches pathological
+    // cases where output would exceed that.
+    expect(body.generationConfig.maxOutputTokens).toBe(65536);
   });
 
   test('throws SUMMARIZE_TRUNCATED when Gemini returns finishReason=MAX_TOKENS', async () => {
