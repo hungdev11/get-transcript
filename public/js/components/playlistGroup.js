@@ -1,5 +1,6 @@
 import { createJobItem } from './jobItem.js';
 import { withButtonLoading } from './loading.js';
+import { t } from '../i18n.mjs';
 
 export function createPlaylistGroup(root, children, helpers) {
   const group = document.createElement('li');
@@ -12,7 +13,7 @@ export function createPlaylistGroup(root, children, helpers) {
   const toggle = document.createElement('button');
   toggle.className = 'playlist-group__toggle';
   toggle.textContent = '▼';
-  toggle.title = 'Thu gọn / mở rộng';
+  toggle.title = t('playlistGroup.toggleTitle');
   toggle.addEventListener('click', (e) => {
     e.stopPropagation();
     group.classList.toggle('playlist-group--collapsed');
@@ -37,7 +38,7 @@ export function createPlaylistGroup(root, children, helpers) {
     zipBtn.className = 'playlist-group__zip';
     zipBtn.href = helpers.api.playlistZipUrl(root.id);
     zipBtn.textContent = '⤓ ZIP';
-    zipBtn.title = 'Tải cả playlist (zip)';
+    zipBtn.title = t('playlistGroup.zipTitle');
     zipBtn.addEventListener('click', (e) => e.stopPropagation());
     header.appendChild(zipBtn);
   }
@@ -46,10 +47,10 @@ export function createPlaylistGroup(root, children, helpers) {
   const delBtn = document.createElement('button');
   delBtn.className = 'playlist-group__delete';
   delBtn.textContent = '🗑';
-  delBtn.title = 'Xóa cả playlist';
+  delBtn.title = t('playlistGroup.deleteTitle');
   delBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!confirm(`Xóa playlist "${root.playlistName || root.title || root.url}"?\n(Tất cả ${children.length} video và file transcript sẽ bị xóa)`)) return;
+    if (!confirm(t('playlistGroup.deleteConfirm', { name: root.playlistName || root.title || root.url, n: children.length }))) return;
     await withButtonLoading(delBtn, async () => {
       try {
         await helpers.api.deleteJob(root.id);
@@ -64,7 +65,7 @@ export function createPlaylistGroup(root, children, helpers) {
       } catch (err) {
         alert(err.message);
       }
-    }, { label: `Đang xóa ${children.length} video...` });
+    }, { label: t('playlistGroup.deletingLabel', { n: children.length }) });
   });
   header.appendChild(delBtn);
 

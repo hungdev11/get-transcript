@@ -18,6 +18,7 @@ import { renderMarkdown } from './markdown.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { withButtonLoading } from './loading.js';
+import { t, onLocaleChange } from '../i18n.mjs';
 
 // jobId -> array of {role: 'user'|'model', text, ts}
 const qnaThreads = new Map();
@@ -39,6 +40,13 @@ export function clearQaThreadCache(jobId) {
 }
 
 export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
+  // Clean up the previous mount's localechange listener (if any). qaThread
+  // re-mounts on every tab switch / SSE update — without this the module-
+  // level listener Set would grow forever, and each one would try to touch
+  // DOM nodes that no longer exist.
+  if (rootEl && typeof rootEl._qaUnsubLocale === 'function') {
+    rootEl._qaUnsubLocale();
+  }
   rootEl.innerHTML = '';
   rootEl.className = 'detail__qa';
 
@@ -55,7 +63,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     if (!questions || !questions.length) return;
     const label = document.createElement('div');
     label.className = 'qa__label';
-    label.textContent = '💡 Câu hỏi gợi ý:';
+    label.textContent = t('qa.suggestionsLabel');
     sugWrap.appendChild(label);
     const row = document.createElement('div');
     row.className = 'qa__suggestion-row';
@@ -80,7 +88,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'qa__regen';
-    btn.textContent = '↻ Gợi ý câu hỏi khác';
+    btn.textContent = t('qa.regenBtn');
     btn.addEventListener('click', async () => {
       await withButtonLoading(btn, async () => {
         try {
@@ -95,9 +103,9 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
           // re-mount btn so it's a fresh element (text restored)
           renderRegenerateBtn();
         } catch (err) {
-          alert('Không tạo được gợi ý: ' + err.message);
+          alert(t('errors.suggestionsFailed', { msg: err.message }));
         }
-      }, { label: 'Đang tạo gợi ý...', keepText: false });
+      }, { label: t('errors.suggestionsLoading'), keepText: false });
     });
     sugWrap.appendChild(btn);
   };
@@ -140,7 +148,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'qa__empty';
-      empty.textContent = 'Chưa có câu hỏi nào. Hỏi AI về nội dung video ở dưới.';
+      empty.textContent = t('qa.empty');
       thread.appendChild(empty);
       return;
     }
@@ -151,11 +159,11 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
         (refused ? ' qa__bubble--refused' : '');
       const head = document.createElement('div');
       head.className = 'qa__bubble-head';
-      head.textContent = item.role === 'user' ? '❓ Bạn' : `🤖 ${(sc.PROVIDERS[sc.getConfig().provider] || sc.PROVIDERS.gemini).label.split(' ')[0]}`;
+      head.textContent = item.role === 'user' ? t('qa.userHead') : `🤖 ${(sc.PROVIDERS[sc.getConfig().provider] || sc.PROVIDERS.gemini).label.split(' ')[0]}`;
       if (refused) {
         const tag = document.createElement('span');
         tag.className = 'qa__bubble-tag';
-        tag.textContent = '🚫 Không liên quan';
+        tag.textContent = t('qa.refusedTag');
         head.appendChild(tag);
       }
       const body = document.createElement('div');
@@ -194,7 +202,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   const askInput = document.createElement('textarea');
   askInput.className = 'qa__input';
   askInput.rows = 2;
-  askInput.placeholder = 'Hỏi thêm về video này... (Enter để gửi, Shift+Enter để xuống dòng)';
+  askInput.placeholder = t('qa.askPlaceholder');
   form.appendChild(askInput);
 
   // Enter submits the question (most chat UX users expect). Shift+Enter
@@ -210,7 +218,7 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
   const submitBtn = document.createElement('button');
   submitBtn.type = 'submit';
   submitBtn.className = 'btn btn--primary';
-  submitBtn.textContent = 'Hỏi';
+  submitBtn.textContent = t('qa.askSubmit');
   form.appendChild(submitBtn);
 
   form.addEventListener('submit', async (e) => {
@@ -218,11 +226,11 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     const question = askInput.value.trim();
     if (!question) return;
     if (!summary) {
-      alert('Cần tóm tắt video trước khi hỏi.');
+      alert(t('errors.needSummaryFirst'));
       return;
     }
     submitBtn.disabled = true;
-    submitBtn.innerHTML = `<img src="/loading/cat-loader.gif" class="btn-loader" alt="">Đang hỏi...`;
+    submitBtn.innerHTML = `<img src="/loading/cat-loader.gif" class="btn-loader" alt="">${t('qa.askLoading')}`;
     const history = qnaThreads.get(job.id) || [];
     try {
       const { answer, history: newHistory } = await sc.askQuestion({
@@ -241,16 +249,34 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
     } catch (err) {
       const code = err.code || (err.body && err.body.code);
       if (code === 'NO_API_KEY') {
-        alert('Chưa có API key. Mở Settings để thêm.');
+        alert(t('errors.noApiKeyShortAsk'));
       } else if (err.status === 429 || err.status === 403) {
-        alert('Provider đang chặn IP này. Đổi mạng hoặc dùng VPN.');
+        alert(t('errors.providerBlocked'));
       } else {
-        alert('Lỗi hỏi: ' + err.message);
+        alert(t('errors.askFailed', { msg: err.message }));
       }
     } finally {
       submitBtn.disabled = false;
       submitBtn.innerHTML = '';
-      submitBtn.textContent = 'Hỏi';
+      submitBtn.textContent = t('qa.askSubmit');
     }
   });
+
+  // Locale change → re-render every t()-driven label here (suggestion
+  // header, regenerate button, ask input placeholder, submit/loading
+  // labels, empty state, user/refused bubble headers, refused tag). The
+  // chat history itself is server-emitted (the user wrote it) and stays
+  // untouched. Reset lastRenderedHash so renderThread() isn't short-
+  // circuited when the bubble text length happens to match.
+  const unsubLocale = onLocaleChange(() => {
+    lastRenderedHash = '';
+    renderSuggestions(qnaSuggestions.get(job.id) || (Array.isArray(job.suggestedQuestions) ? job.suggestedQuestions : []));
+    renderRegenerateBtn();
+    renderThread();
+    askInput.placeholder = t('qa.askPlaceholder');
+    submitBtn.textContent = t('qa.askSubmit');
+  });
+  // Mount-scope unsubscribe (qaThread re-mounts on tab switches so this
+  // closure only has to live for one mount).
+  rootEl._qaUnsubLocale = unsubLocale;
 }

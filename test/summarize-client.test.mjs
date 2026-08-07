@@ -450,7 +450,7 @@ describe('pickChunk (relevance / context)', () => {
 
 describe('relevance / refusal', () => {
   test('REFUSAL_TEXT is the canonical Vietnamese refusal phrase', () => {
-    expect(REFUSAL_TEXT).toBe('Câu hỏi này không liên quan đến nội dung video.');
+    expect(REFUSAL_TEXT).toBe('tôi không thể trả lời');
   });
 
   test('isRefusal matches start-of-string (with optional whitespace)', () => {

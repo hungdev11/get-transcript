@@ -10,6 +10,21 @@
   --error: #d73a49;
   --warning: #b08800;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  /* Parallel namespace — used in lower half of file. Light values match the
+     hex-literal fallbacks that pre-existed in var(--token, #hex) calls, so
+     visual output is unchanged in light mode. Overridden in dark mode. */
+  --bg-soft: #f4f5f7;
+  --bg-secondary: #fafafa;
+  --bg-tertiary: #f0f0f0;
+  --bg-hover: #f0f0f0;
+  --border-color: #e5e7eb;
+  --text-primary: #111111;
+  --text-secondary: #666666;
+  --text-tertiary: #999999;
+  --accent-bg: #dbeafe;
+  --accent-color: #1d4ed8;
+  --success-bg: #d1fae5;
 }
 
 * { box-sizing: border-box; }
@@ -53,7 +68,7 @@ body {
   border-radius: 3px;
 }
 .header__faq:hover {
-  background: var(--bg-soft, #f4f5f7);
+  background: var(--bg-soft);
   color: var(--text);
 }
 
@@ -115,6 +130,21 @@ body {
 }
 
 .input-form__submit:hover { background: var(--primary-hover); }
+
+.input-form__lang {
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+}
+.input-form__lang:focus {
+  outline: none;
+  border-color: var(--primary);
+}
 
 /* Sample video button — secondary action below the URL input. Visible only
    when the sidebar is rendered; doesn't take focus from the input field. */
@@ -1039,7 +1069,7 @@ body {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 4px;
-  background: var(--bg-soft, #f4f5f7);
+  background: var(--bg-soft);
   border: 1px solid var(--border);
   font-size: 13px;
 }
@@ -1065,7 +1095,7 @@ body {
   color: var(--text-muted);
   margin: 4px 0 0;
   padding: 8px 12px;
-  background: var(--bg-soft, #f4f5f7);
+  background: var(--bg-soft);
   border-radius: 4px;
 }
 .settings-faq-link a { color: var(--primary); font-weight: 500; }
@@ -1493,12 +1523,12 @@ body {
 .detail__progress {
   margin: 12px 0;
   padding: 12px;
-  background: var(--bg-secondary, #fafafa);
+  background: var(--bg-secondary);
   border-radius: 6px;
 }
 .detail__progress-label {
   font-size: 13px;
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
   margin-bottom: 6px;
   display: flex;
   align-items: center;
@@ -1517,28 +1547,28 @@ body {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
   flex-wrap: wrap;
 }
 .detail__phase {
   padding: 2px 6px;
   border-radius: 10px;
-  background: var(--bg-tertiary, #f0f0f0);
-  color: var(--text-tertiary, #999);
+  background: var(--bg-tertiary);
+  color: var(--text-tertiary);
   font-weight: 500;
   white-space: nowrap;
 }
 .detail__phase--active {
-  background: var(--accent-bg, #dbeafe);
-  color: var(--accent-color, #1d4ed8);
+  background: var(--accent-bg);
+  color: var(--accent-color);
   font-weight: 600;
 }
 .detail__phase--done {
-  background: var(--success-bg, #d1fae5);
+  background: var(--success-bg);
   color: var(--success, #065f46);
 }
 .detail__phase-sep {
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
   font-weight: 400;
 }
 .detail__title-row {
@@ -1557,19 +1587,19 @@ body {
   flex: 0 0 auto;
   padding: 4px 10px;
   font-size: 12px;
-  background: var(--bg-secondary, #fafafa);
-  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
   border-radius: 4px;
   cursor: pointer;
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
   transition: all 0.15s;
 }
 .detail__copy-url:hover {
-  background: var(--bg-hover, #f0f0f0);
-  color: var(--text-primary, #111);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .detail__copy-url--done {
-  background: var(--success-bg, #d1fae5);
+  background: var(--success-bg);
   color: var(--success, #065f46);
   border-color: var(--success, #10b981);
 }
@@ -1582,7 +1612,7 @@ body {
 }
 .detail__progress-eta {
   font-size: 12px;
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
   margin-top: 6px;
   font-style: italic;
 }
@@ -1591,9 +1621,9 @@ body {
   max-height: 50vh;
   overflow-y: auto;
   padding: 8px;
-  background: var(--bg-secondary, #fafafa);
+  background: var(--bg-secondary);
   border-radius: 4px;
-  border: 1px solid var(--border-color, #eee);
+  border: 1px solid var(--border-color);
 }
 .detail__partial-text {
   margin: 0;
@@ -1604,7 +1634,7 @@ body {
   line-height: 1.6;
 }
 .detail__partial-empty {
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
   font-style: italic;
   text-align: center;
   margin: 48px 0 32px;
@@ -1623,7 +1653,7 @@ body {
 }
 .detail__partial-empty-text {
   font-size: 13px;
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
 }
 .detail__processing-loader {
   width: 18px;
@@ -1641,7 +1671,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-tertiary, #999);
+  color: var(--text-tertiary);
   font-style: italic;
   padding: 12px 0;
 }
@@ -1671,4 +1701,83 @@ body {
 #app-loader-overlay img {
   width: 96px;
   height: 96px;
+}
+
+/* Dark theme — applied via [data-theme="dark"] on <html>. Overrides both
+   the original token set and the parallel namespace. Toast + markdown <pre>
+   intentionally stay dark in both modes (see brief: "accept double dark"). */
+[data-theme="dark"] {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-muted: #8b949e;
+  --primary: #58a6ff;
+  --primary-hover: #79b8ff;
+  --success: #3fb950;
+  --error: #f85149;
+  --warning: #d29922;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+
+  --bg-soft: #21262d;
+  --bg-secondary: #161b22;
+  --bg-tertiary: #1c2128;
+  --bg-hover: #21262d;
+  --border-color: #30363d;
+  --text-primary: #e6edf3;
+  --text-secondary: #b1bac4;
+  --text-tertiary: #8b949e;
+  --accent-bg: #1f3a5f;
+  --accent-color: #58a6ff;
+  --success-bg: #1a3d2b;
+}
+
+/* Theme toggle button — header */
+.header__theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text);
+  transition: background 0.1s, border-color 0.1s;
+}
+.header__theme-btn:hover {
+  background: var(--bg-soft);
+  border-color: var(--primary);
+}
+
+/* Locale switcher button — header, mirrors theme button styling */
+.header__locale-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  transition: background 0.1s, border-color 0.1s;
+}
+.header__locale-btn:hover {
+  background: var(--bg-soft);
+  border-color: var(--primary);
+}
+.locale-btn__icon {
+  font-size: 13px;
+  line-height: 1;
+}
+.locale-btn__label {
+  font-size: 11px;
+  letter-spacing: 0.5px;
 }

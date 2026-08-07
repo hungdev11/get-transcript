@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>YouTube Transcript</title>
+  <title data-i18n="app.title">YouTube Transcript</title>
   <link rel="stylesheet" href="/css/style.css?v=14">
   <link rel="preload" as="image" href="/loading/cat-loader.gif">
   <script>
@@ -21,14 +21,38 @@
       } catch (err) { /* localStorage disabled — continue */ }
     })();
   </script>
+  <script>
+    // Set initial theme before paint to avoid flash. Mirrors public/js/theme.mjs
+    // logic so the DOM is already correct before main.js loads.
+    (function () {
+      try {
+        var pref = localStorage.getItem('app.theme');
+        if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'system';
+        var effective = pref;
+        if (pref === 'system' && window.matchMedia) {
+          effective = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', effective);
+      } catch (err) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="header">
     <div class="header__row">
-      <h1 class="header__title">Powered By Claude</h1>
-      <a class="header__faq" href="/faq" target="_blank" rel="noopener noreferrer" title="Câu hỏi thường gặp">❓ FAQ</a>
+      <h1 class="header__title" data-i18n="app.poweredBy">Powered By Claude</h1>
+      <a class="header__faq" href="/faq" target="_blank" rel="noopener noreferrer" data-i18n-title="header.faqTitle">❓ FAQ</a>
     </div>
     <div class="header__stats" id="stats"></div>
+    <button class="header__theme-btn" id="theme-toggle-btn" type="button"
+            data-i18n-title="header.themeTitle">
+      <span class="theme-btn__icon">🖥</span>
+    </button>
+    <button class="header__locale-btn" id="locale-toggle-btn" type="button"
+            title="Switch language (Vietnamese / English)">
+      <span class="locale-btn__icon">🌐</span>
+      <span class="locale-btn__label">VI</span>
+    </button>
   </header>
 
   <main class="layout">
@@ -38,38 +62,47 @@
           type="text"
           class="input-form__field"
           id="url-input"
+          data-i18n-placeholder="sidebar.inputPlaceholder"
           placeholder="Dán link YouTube (video hoặc playlist)..."
           autocomplete="off"
           required
         >
-        <button type="submit" class="input-form__submit">+ Thêm</button>
+        <select class="input-form__lang" id="summary-language" name="summaryLanguage" title="Ngôn ngữ tóm tắt">
+          <option value="vi" selected>VI</option>
+          <option value="en">EN</option>
+        </select>
+        <button type="submit" class="input-form__submit" data-i18n="sidebar.submitBtn">+ Thêm</button>
       </form>
-      <button type="button" class="sample-btn" id="sample-btn" title="Thử nhanh với video mẫu">
-        📺 Thử với video mẫu
+      <button type="button" class="sample-btn" id="sample-btn" data-i18n-title="sidebar.sampleBtnTitle">
+        <span data-i18n="sidebar.sampleBtn">📺 Thử với video mẫu</span>
       </button>
       <div class="block-banner hidden" id="block-banner">
-        <span>⚠ YouTube đang chặn IP. Đợi rồi bấm [Resume].</span>
-        <button id="resume-btn">Resume</button>
+        <span data-i18n="sidebar.blockBannerText">⚠ YouTube đang chặn IP. Đợi rồi bấm [Resume].</span>
+        <button id="resume-btn" data-i18n="sidebar.resumeBtn">Resume</button>
       </div>
       <div class="total-progress">
         <div class="total-progress__label">
-          <span>Tổng tiến độ</span>
+          <span data-i18n="sidebar.totalProgressLabel">Tổng tiến độ</span>
           <span id="total-progress-text">—</span>
         </div>
         <div class="progress-bar progress-bar--lg">
           <div class="progress-bar__fill" id="total-progress-bar" style="width: 0%"></div>
         </div>
-        <button class="clear-all-btn" id="clear-all-btn" title="Xóa tất cả job trong hàng đợi">🗑 Clear all</button>
-      <button class="settings-btn" id="settings-btn" title="Cấu hình AI &amp; prompt">⚙ Cài đặt</button>
+        <button class="clear-all-btn" id="clear-all-btn" data-i18n-title="sidebar.clearAllTitle">
+          <span data-i18n="sidebar.clearAll">🗑 Clear all</span>
+        </button>
+      <button class="settings-btn" id="settings-btn" data-i18n-title="sidebar.settingsTitle">
+        <span data-i18n="sidebar.settingsBtn">⚙ Cài đặt</span>
+      </button>
       </div>
       <ul class="job-list" id="job-list"></ul>
     </aside>
 
-    <div class="resize-handle" id="resize-handle" title="Kéo để thay đổi độ rộng"></div>
+    <div class="resize-handle" id="resize-handle" data-i18n-title="sidebar.resizeTitle"></div>
 
     <section class="detail" id="detail">
       <div class="detail__empty">
-        <p>← Chọn một video để xem transcript</p>
+        <p data-i18n="detail.emptySelect">← Chọn một video để xem transcript</p>
       </div>
     </section>
   </main>

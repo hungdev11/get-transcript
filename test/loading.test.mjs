@@ -6,11 +6,45 @@
 
 import { jest } from '@jest/globals';
 
+async function loadI18n() {
+  // Minimal fake DOM for i18n init (loading.js calls t() which needs the
+  // i18n module + a loaded locale to resolve Vietnamese strings).
+  globalThis.document = globalThis.document || {
+    documentElement: { setAttribute() {}, getAttribute: () => null, removeAttribute() {}, hasAttribute: () => false, lang: '' },
+    body: { innerHTML: '' },
+    addEventListener() {},
+    dispatchEvent() {},
+    querySelectorAll: () => [],
+    createElement: () => ({ appendChild() {}, setAttribute() {} }),
+  };
+  globalThis.localStorage = globalThis.localStorage || {
+    _data: {},
+    getItem(k) { return this._data[k] ?? null; },
+    setItem(k, v) { this._data[k] = String(v); },
+    removeItem(k) { delete this._data[k]; },
+    clear() { this._data = {}; },
+  };
+  globalThis.CustomEvent = globalThis.CustomEvent || class CustomEvent {};
+  globalThis.fetch = async (url) => {
+    if (typeof url === 'string' && url.includes('/js/locales/vi.json')) {
+      const fs = await import('fs');
+      const path = await import('path');
+      const file = path.join(process.cwd(), 'public/js/locales/vi.json');
+      const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return { ok: true, status: 200, json: async () => json };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const { initI18n } = await import('../public/js/i18n.mjs');
+  try { await initI18n(); } catch {}
+}
+
 describe('loading overlay', () => {
   let originalDocument;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     originalDocument = globalThis.document;
+    await loadI18n();
   });
 
   afterEach(() => {
@@ -76,8 +110,9 @@ describe('loading overlay', () => {
 describe('withButtonLoading', () => {
   let originalDocument;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     originalDocument = globalThis.document;
+    await loadI18n();
   });
 
   afterEach(() => {
