@@ -2,6 +2,7 @@ import { store } from './store.js';
 import { api } from './api.js';
 import { mountSidebar } from './components/sidebar.js';
 import { mountDetail } from './components/detail.js';
+import { mountOnboardingChecklist } from './components/onboardingChecklist.js';
 import { initTheme, cyclePreference, getPreference } from './theme.mjs';
 
 async function main() {
@@ -46,6 +47,9 @@ async function main() {
   // 3. Mount components
   mountSidebar();
   mountDetail();
+  // Checklist banner — auto-hides when all 4 steps done or dismissed by user.
+  // Mounted last so the initial store state (jobs loaded) is already there.
+  mountOnboardingChecklist();
 
   // 4. Wire theme toggle button (after mounting components so DOM is ready).
   // The inline boot script in index.html already set [data-theme] before
