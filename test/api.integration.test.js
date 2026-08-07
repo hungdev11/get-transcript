@@ -508,4 +508,43 @@ describe('API integration', () => {
     const res = await request(app).post(`/api/jobs/${created.body.id}/summarize`).send({});
     expect(res.status).toBe(404);
   });
+
+  // After server restart, transcriptText is null (RAM-only, stripped from
+  // jobs.json on save) but the on-disk transcripts/<slug>.txt still exists.
+  // GET /api/jobs/:id must read the file back so the Bản gốc tab works
+  // across restarts without a separate fetch endpoint.
+  test('GET /api/jobs/:id populates transcriptText from transcriptPath file after restart (text == null in RAM)', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await worker.processNext();
+    const job = store.get(created.body.id);
+    expect(job.transcriptPath).toBeTruthy();
+    expect(job.transcriptText).toBe('Mock');
+
+    // Simulate server restart: transcriptText back to null in memory.
+    job.transcriptText = null;
+
+    const res = await request(app).get(`/api/jobs/${created.body.id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.transcriptText).toBe('Mock');
+    // transcriptPath is the same on-disk file the worker wrote
+    expect(res.body.transcriptPath).toBe(job.transcriptPath);
+  });
+
+  test('GET /api/jobs/:id khi transcriptPath trỏ tới file không tồn tại → transcriptText null, không 500', async () => {
+    const created = await request(app).post('/api/jobs').send({ url: 'https://youtu.be/abc' });
+    await worker.processNext();
+    const job = store.get(created.body.id);
+
+    // Simulate the edge case: file was deleted out from under us (manual cleanup
+    // or move). transcriptText is also null (restart-state). The handler must
+    // not throw — it returns the job with transcriptText = null so the UI
+    // shows "(trống)" instead of crashing.
+    job.transcriptText = null;
+    await fs.promises.unlink(job.transcriptPath);
+
+    const res = await request(app).get(`/api/jobs/${created.body.id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.transcriptText).toBeNull();
+    expect(res.body.transcriptPath).toBe(job.transcriptPath);
+  });
 });

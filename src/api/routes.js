@@ -101,11 +101,31 @@ function attachRoutes(app, { store, bus, worker, summaryStore, promptsDir, expan
   });
 
   // Job detail
-  app.get('/api/jobs/:id', (req, res) => {
+  app.get('/api/jobs/:id', async (req, res) => {
     const job = store.get(req.params.id);
     if (!job) return res.status(404).json({ error: 'Không tìm thấy job', code: 'NOT_FOUND' });
     const summary = summaryStore ? summaryStore.get(req.params.id) : null;
-    res.json(withSummary(job, summary));
+    const merged = withSummary(job, summary);
+    // Best-effort backfill of transcriptText from the on-disk file. The
+    // worker writes transcripts/<slug>.txt on completion, but JobStore strips
+    // transcriptText from jobs.json (RAM-only cache). After a server restart
+    // transcriptText is null even though the file is still on disk. Read it
+    // back here so the Bản gốc tab works without a separate fetch endpoint.
+    //
+    // ENOENT is tolerated: the file may have been deleted out from under us
+    // (manual cleanup, move) — return the job with transcriptText=null and
+    // let the UI show "(trống)" instead of 500ing.
+    if (job.transcriptText == null && job.transcriptPath) {
+      try {
+        const text = await fs.promises.readFile(job.transcriptPath, 'utf8');
+        merged.transcriptText = text;
+      } catch (err) {
+        if (err.code !== 'ENOENT') {
+          console.warn(`GET /api/jobs/:id readFile(${job.transcriptPath}) failed:`, err.message);
+        }
+      }
+    }
+    res.json(merged);
   });
 
   // Retry
