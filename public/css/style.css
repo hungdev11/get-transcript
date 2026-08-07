@@ -859,8 +859,11 @@ body {
   padding: 16px 20px;
   border-radius: 4px;
   border: 1px solid var(--border);
-  overflow-y: auto;
-  max-height: calc(100vh - 240px);
+  /* No max-height or overflow-y here — .detail parent already scrolls the
+     whole panel. Earlier this rule clamped summaries at viewport-240px,
+     which silently hid any content past that point and forced a second
+     scrollbar inside the summary box. Long summaries now use the panel's
+     single scroll, so nothing gets cut off. */
 }
 .detail__markdown h1, .detail__markdown h2, .detail__markdown h3,
 .detail__markdown h4, .detail__markdown h5, .detail__markdown h6 {
