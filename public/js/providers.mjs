@@ -1,6 +1,6 @@
-// Shared provider presets used by both summarize-client.mjs (runtime) and
-// welcome.html (onboarding). Adding a new provider is a single entry here —
-// no registry, no dispatch table, no other file changes required.
+// Shared provider presets used by summarize-client.mjs (runtime). Adding a
+// new provider is a single entry here — no registry, no dispatch table, no
+// other file changes required.
 
 export const PROVIDERS = {
   gemini: {
