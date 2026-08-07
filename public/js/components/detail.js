@@ -86,10 +86,29 @@ export function mountDetail() {
   // the wholesale root.innerHTML='' re-renders. Toggled via display, never
   // re-created, so flipping summarizingJobId on/off doesn't trigger a
   // full-panel rebuild (and a second re-mount of qaThread).
+  //
+  // Structure: built once with the spinner <img> as a stable first child,
+  // followed by a dedicated <span class="banner-label"> text node. Updates
+  // mutate the label span's text only — never innerHTML/textContent on the
+  // whole banner — so the GIF loader is preserved across summarize cycles.
+  // Earlier the code set `bannerEl.innerHTML` once and then `textContent`
+  // on update; the textContent assignment wiped the original <img>, leaving
+  // a static "Đang tóm tắt" banner with no spinner (confusing UX).
   const bannerEl = document.createElement('div');
   bannerEl.className = 'detail__banner detail__banner--summarizing';
   bannerEl.style.display = 'none';
-  bannerEl.innerHTML = t('detail.summarizing');
+
+  const bannerImg = document.createElement('img');
+  bannerImg.className = 'detail__banner-loader';
+  bannerImg.src = '/loading/cat-loader.gif';
+  bannerImg.alt = '';
+  bannerEl.appendChild(bannerImg);
+
+  const bannerLabel = document.createElement('span');
+  bannerLabel.className = 'detail__banner-label';
+  bannerLabel.textContent = t('detail.summarizing');
+  bannerEl.appendChild(bannerLabel);
+
   root.parentNode.insertBefore(bannerEl, root.nextSibling);
 
   // Per-job UI state lives outside the store so re-renders keep current tab.
@@ -218,10 +237,11 @@ export function mountDetail() {
       : null;
     if (state.summarizingJobId) {
       const jobTitle = inFlightJob?.title || '';
-      const label = jobTitle
-        ? `${t('detail.summarizing')} — ${jobTitle}`
-        : t('detail.summarizing');
-      bannerEl.textContent = label;
+      const baseLabel = t('detail.summarizing');
+      // Update only the label span — never the whole banner. Keeps the
+      // spinner GIF alive and avoids the dreaded "static text, no spinner"
+      // state that happened when we used to set bannerEl.textContent.
+      bannerLabel.textContent = jobTitle ? `${baseLabel} — ${jobTitle}` : baseLabel;
       bannerEl.style.display = '';
     } else {
       bannerEl.style.display = 'none';
