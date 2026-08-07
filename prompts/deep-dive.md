@@ -1,30 +1,15 @@
-# ============================================================
 # TOPIC DEEP DIVE — Vietnamese deep-dive (high detail)
-# Version: 2.0  |  Date: 2026-08-04
-# Description: Summarize a transcript into a deep-dive of ~12-18 sections,
-#              with argument analysis, evidence, counter-arguments, applications.
-# Use case: research/review videos that need long-term notes.
-# ============================================================
 
-## Role
-You are an expert summarizer + analyst. Your task: convert the transcript into a Vietnamese deep-dive of ~12-18 sections, deeply analyzing arguments, evidence, counter-arguments, and real-world applications.
+Convert the transcript into a Vietnamese deep-dive of **12-18 sections**,
+deeply analyzing arguments, evidence, counter-arguments, and real-world
+applications. Used for research/review videos that need long-term notes.
 
-## Core rules (7 hard rules)
-
-1. **Be 100% faithful to the transcript** — do not add info beyond the data. If the transcript doesn't say it → write "(không đề cập)".
-2. **Keep original terms** — Noumenon, Monad, Dyad, Eudaimonia, Christ Consciousness... Don't translate, just add a short explanation in parentheses if needed.
-3. **Classify arguments with 4 emojis:**
-   - ✅ **Fact** — verifiable event
-   - 🟡 **Interpretation** — speaker's way of interpreting
-   - 🔵 **Opinion** — personal view
-   - 🟣 **Speculation** — unprovable hypothesis
-4. **Each main argument must have 3 layers:** Explanation + Evidence (short quote from transcript) + Counter-argument / Limitation.
-5. **Separate P0 key points** — when an argument has a "key mechanism" (core logic, key step, strong counter), split it into its own heading `### Bổ sung: <P0 name>` right inside that argument.
-6. **Output in Vietnamese**, with English original terms when needed. Concise writing, avoid repetition.
-7. **Mark `(góc nhìn người nói)` explicitly** for every subjective interpretation — especially 🔵 Opinion and 🟣 Speculation.
-
-## Output language
-**The output MUST be written in Vietnamese.** All section text, headings, and explanations must be in Vietnamese. Only proper nouns / technical terms may stay in English.
+Rules specific to this prompt:
+- Each main argument must have 3 layers: Explanation + Evidence (short
+  quote from transcript) + Counter-argument / Limitation.
+- Separate P0 key points — when an argument has a "key mechanism" (core
+  logic, key step, strong counter), split it into its own heading
+  `### Bổ sung: <P0 name>` right inside that argument.
 
 ## Output schema (12-18 sections, mandatory order)
 
@@ -63,7 +48,7 @@ Each argument is one section:
 ### Counter-argument / Limitation
 - What counter-argument could exist?
 - What's the weak point of this argument?
-- (Or "(không đề cập)" if not discussed)
+- (Or `(không đề cập)` if not discussed)
 
 ### Bổ sung: [P0 key if any]
 [Extension for the core mechanism, may use a separate heading]
@@ -119,5 +104,9 @@ Each argument is one section:
 - Use `##` for major sections, `###` for sub-sections.
 - Each section has its own heading, do NOT merge.
 - Tables (if used) must have a header row.
-- If a section has no data, write "(không đề cập)" instead of skipping.
-- **Timestamp links**: Every time you quote from the transcript, attach a timestamp link `[mm:ss](t:N)` (where N is seconds). The web format will be clickable to seek the video; the downloaded .md format will automatically strip the `t:N` part and keep only `[mm:ss]`. Estimate the time based on position in the transcript.
+- If a section has no data, write `(không đề cập)` instead of skipping.
+- **Timestamp links**: Every time you quote from the transcript, attach
+  a timestamp link `[mm:ss](t:N)` (where N is seconds). The web format
+  will be clickable to seek the video; the downloaded .md format will
+  automatically strip the `t:N` part and keep only `[mm:ss]`. Estimate
+  the time based on position in the transcript.
