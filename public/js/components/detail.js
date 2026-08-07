@@ -9,11 +9,14 @@ import { renderMarkdown } from './markdown.js';
 import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
 import { formatEta } from '../util/formatEta.mjs';
 import { withButtonLoading } from './loading.js';
+import { t } from '../i18n.mjs';
 
-const TABS = [
-  { id: 'original', label: 'Bản gốc' },
-  { id: 'summary', label: 'Bản tóm tắt' },
-];
+// Tab labels are resolved at render-time so a locale change picks up the new
+// translation without a hard refresh.
+const TAB_KEYS = {
+  original: 'detail.tab.original',
+  summary: 'detail.tab.summary',
+};
 
 // Render the hero empty state shown when no job is selected. Pure DOM
 // (no innerHTML injection) so future i18n / dynamic content is safe.
@@ -26,20 +29,20 @@ function renderEmptyState(root) {
 
   const icon = document.createElement('div');
   icon.className = 'detail__empty-icon';
-  icon.textContent = '📺';
+  icon.textContent = t('detail.emptyHero.icon');
   wrap.appendChild(icon);
 
   const title = document.createElement('h2');
   title.className = 'detail__empty-title';
-  title.textContent = 'Tóm tắt YouTube bằng AI';
+  title.textContent = t('detail.emptyHero.title');
   wrap.appendChild(title);
 
   const features = document.createElement('ul');
   features.className = 'detail__empty-features';
   for (const text of [
-    'Tóm tắt tự động bằng AI',
-    'Click [mm:ss] để nhảy đến đoạn đó trong video',
-    'Hỏi đáp về nội dung video',
+    t('detail.emptyHero.feature1'),
+    t('detail.emptyHero.feature2'),
+    t('detail.emptyHero.feature3'),
   ]) {
     const li = document.createElement('li');
     li.textContent = text;
@@ -50,7 +53,7 @@ function renderEmptyState(root) {
   const sampleBtn = document.createElement('button');
   sampleBtn.type = 'button';
   sampleBtn.className = 'btn btn--primary detail__empty-sample';
-  sampleBtn.textContent = '▶ Thử với video mẫu';
+  sampleBtn.textContent = t('detail.emptyHero.sampleBtn');
   sampleBtn.title = SAMPLE_VIDEO_LABEL;
   sampleBtn.addEventListener('click', () => {
     const input = document.getElementById('url-input');
@@ -67,7 +70,7 @@ function renderEmptyState(root) {
 
   const hint = document.createElement('p');
   hint.className = 'detail__empty-hint';
-  hint.textContent = 'Hoặc paste link YouTube bất kỳ vào ô bên trái';
+  hint.textContent = t('detail.emptyHero.hint');
   wrap.appendChild(hint);
 
   root.appendChild(wrap);
@@ -86,7 +89,7 @@ export function mountDetail() {
   const bannerEl = document.createElement('div');
   bannerEl.className = 'detail__banner detail__banner--summarizing';
   bannerEl.style.display = 'none';
-  bannerEl.innerHTML = `<img class="detail__banner-loader" src="/loading/cat-loader.gif" alt=""> Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)`;
+  bannerEl.innerHTML = t('detail.summarizing');
   root.parentNode.insertBefore(bannerEl, root.nextSibling);
 
   // Per-job UI state lives outside the store so re-renders keep current tab.
@@ -202,20 +205,20 @@ export function mountDetail() {
     if (fullJob.url) {
       const copyBtn = document.createElement('button');
       copyBtn.className = 'detail__copy-url';
-      copyBtn.textContent = '📋 Copy link';
-      copyBtn.title = 'Sao chép liên kết YouTube';
+      copyBtn.textContent = t('detail.copyLink');
+      copyBtn.title = t('detail.copyLinkTitle');
       copyBtn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(fullJob.url);
-          copyBtn.textContent = '✓ Đã copy';
+          copyBtn.textContent = t('detail.copied');
           copyBtn.classList.add('detail__copy-url--done');
           setTimeout(() => {
-            copyBtn.textContent = '📋 Copy link';
+            copyBtn.textContent = t('detail.copyLink');
             copyBtn.classList.remove('detail__copy-url--done');
           }, 1500);
         } catch (err) {
-          copyBtn.textContent = '✗ Lỗi';
-          setTimeout(() => { copyBtn.textContent = '📋 Copy link'; }, 1500);
+          copyBtn.textContent = t('detail.copyError');
+          setTimeout(() => { copyBtn.textContent = t('detail.copyLink'); }, 1500);
         }
       });
       titleRow.appendChild(copyBtn);
@@ -223,7 +226,7 @@ export function mountDetail() {
     root.appendChild(titleRow);
 
     const progressBlock = renderProgress(fullJob);
-    const meta = progressBlock || `<div class="detail__meta">Trạng thái: ${escapeHtml(fullJob.status)} · ${fullJob.progress || 0}%${fullJob.playlistName ? ` · ${escapeHtml(fullJob.playlistName)}` : ''}</div>`;
+    const meta = progressBlock || `<div class="detail__meta">${escapeHtml(t('detail.metaFallback', { status: fullJob.status, pct: fullJob.progress || 0, playlist: fullJob.playlistName ? ' · ' + escapeHtml(fullJob.playlistName) : '' }))}</div>`;
     root.insertAdjacentHTML('beforeend', meta);
 
     // Playlist roots have children — they represent a whole playlist, not a single
@@ -239,13 +242,17 @@ export function mountDetail() {
       // Tabs
       const tabBar = document.createElement('div');
       tabBar.className = 'detail__tabs';
-      for (const t of TABS) {
+      const tabs = [
+        { id: 'original', label: t('detail.tab.original') },
+        { id: 'summary', label: t('detail.tab.summary') },
+      ];
+      for (const tabDef of tabs) {
         const tab = document.createElement('button');
-        tab.className = 'detail__tab' + (state2.activeTab === t.id ? ' detail__tab--active' : '');
-        tab.textContent = t.label;
-        if (t.id === 'summary' && fullJob.summary) tab.textContent += ' ✓';
+        tab.className = 'detail__tab' + (state2.activeTab === tabDef.id ? ' detail__tab--active' : '');
+        tab.textContent = tabDef.label;
+        if (tabDef.id === 'summary' && fullJob.summary) tab.textContent += ' ✓';
         tab.addEventListener('click', () => {
-          state2.activeTab = t.id;
+          state2.activeTab = tabDef.id;
           render();
         });
         tabBar.appendChild(tab);
@@ -264,7 +271,7 @@ export function mountDetail() {
     } else {
       const p = document.createElement('p');
       p.className = 'detail__processing';
-      p.innerHTML = '<img class="detail__processing-loader" src="/loading/cat-loader.gif" alt=""> Đang xử lý...';
+      p.innerHTML = t('detail.processing');
       root.appendChild(p);
     }
 
@@ -280,12 +287,12 @@ export function mountDetail() {
 
       const info = document.createElement('div');
       info.className = 'detail__meta';
-      info.textContent = `Playlist gồm ${children.length} video · ${doneCount} hoàn thành. Chọn một video bên sidebar để xem transcript.`;
+      info.textContent = t('detail.playlistRoot.info', { total: children.length, done: doneCount });
       root.appendChild(info);
 
       const dlBtn = document.createElement('a');
       dlBtn.className = 'btn btn--primary';
-      dlBtn.textContent = '⤓ Tải cả playlist (ZIP)';
+      dlBtn.textContent = t('detail.playlistRoot.downloadZip');
       dlBtn.href = api.playlistZipUrl(fullJob.id);
       dlBtn.download = '';
       root.appendChild(dlBtn);
@@ -297,19 +304,19 @@ export function mountDetail() {
 
       const copyBtn = document.createElement('button');
       copyBtn.className = 'btn';
-      copyBtn.textContent = 'Copy';
+      copyBtn.textContent = t('detail.original.copy');
       transcriptCtl.showCopyButton(copyBtn, fullJob.transcriptText || '');
       actions.appendChild(copyBtn);
 
       const previewBtn = document.createElement('button');
       previewBtn.className = 'btn';
-      previewBtn.textContent = 'Preview';
+      previewBtn.textContent = t('detail.original.preview');
       previewBtn.addEventListener('click', () => previewCtl.open(fullJob.transcriptText || ''));
       actions.appendChild(previewBtn);
 
       const dlBtn = document.createElement('a');
       dlBtn.className = 'btn btn--primary';
-      dlBtn.textContent = '⬇ .txt';
+      dlBtn.textContent = t('detail.original.downloadTxt');
       dlBtn.href = api.downloadUrl(fullJob.id, 'txt');
       dlBtn.download = '';
       actions.appendChild(dlBtn);
@@ -318,7 +325,7 @@ export function mountDetail() {
 
       const pre = document.createElement('pre');
       pre.className = 'transcript';
-      pre.textContent = fullJob.transcriptText || '(trống)';
+      pre.textContent = fullJob.transcriptText || t('detail.original.empty');
       root.appendChild(pre);
     }
 
@@ -346,8 +353,8 @@ export function mountDetail() {
       const promptLabel = document.createElement('span');
       promptLabel.className = 'detail__prompt-label';
       const isCustom = (cfg.customPrompt || '').trim().length > 0;
-      promptLabel.innerHTML = `Prompt: <strong>${escapeHtml(isCustom ? '(custom từ prompt modal)' : activePromptName)}</strong>` +
-        (fullJob.summary ? '' : ' · <a href="#" class="detail__prompt-edit">đổi trong Cấu hình prompt</a>');
+      promptLabel.innerHTML = t('detail.summary.promptLabel', { name: escapeHtml(isCustom ? t('detail.summary.promptLabelCustom') : activePromptName) }) +
+        (fullJob.summary ? '' : t('detail.summary.editLink'));
       actions.appendChild(promptLabel);
       const editLink = promptLabel.querySelector('.detail__prompt-edit');
       if (editLink) {
@@ -361,7 +368,7 @@ export function mountDetail() {
 
       const sumBtn = document.createElement('button');
       sumBtn.className = 'btn btn--primary';
-      sumBtn.textContent = fullJob.summary ? '↻ Tóm tắt lại' : '✨ Tóm tắt';
+      sumBtn.textContent = fullJob.summary ? t('detail.summary.resummarize') : t('detail.summary.doSummarize');
       if (tooShort && !fullJob.summary) sumBtn.disabled = true;
       sumBtn.addEventListener('click', () => doSummarize(sumBtn));
       actions.appendChild(sumBtn);
@@ -369,13 +376,13 @@ export function mountDetail() {
       if (fullJob.summary) {
         const previewBtn = document.createElement('button');
         previewBtn.className = 'btn';
-        previewBtn.textContent = 'Preview';
+        previewBtn.textContent = t('detail.original.preview');
         previewBtn.addEventListener('click', () => previewCtl.open(fullJob.summary, { format: 'markdown' }));
         actions.appendChild(previewBtn);
 
         const dlBtn = document.createElement('a');
         dlBtn.className = 'btn';
-        dlBtn.textContent = '⬇ .md';
+        dlBtn.textContent = t('detail.summary.downloadMd');
         dlBtn.href = api.downloadUrl(fullJob.id, 'md');
         dlBtn.download = '';
         actions.appendChild(dlBtn);
@@ -386,7 +393,7 @@ export function mountDetail() {
       if (tooShort && !fullJob.summary) {
         const warn = document.createElement('div');
         warn.className = 'detail__warn';
-        warn.textContent = `⚠ Transcript quá ngắn (${charCount} ký tự, ~${wordCount} từ) — không cần tóm tắt.`;
+        warn.textContent = t('detail.summary.tooShortWarn', { chars: charCount, words: wordCount });
         root.appendChild(warn);
       }
 
@@ -410,7 +417,7 @@ export function mountDetail() {
       if (fullJob.summary && !hasTimestamps) {
         const warn = document.createElement('div');
         warn.className = 'detail__warn';
-        warn.textContent = '⚠ Bản tóm tắt này chưa có timestamp. Bấm "↻ Tóm tắt lại" để tạo lại.';
+        warn.textContent = t('detail.summary.noTimestampWarn');
         root.appendChild(warn);
       }
 
@@ -419,7 +426,7 @@ export function mountDetail() {
         const status = document.createElement('div');
         status.className = 'detail__meta';
         const when = new Date(fullJob.summarizedAt || Date.now()).toLocaleString('vi-VN');
-        status.textContent = `Model: ${fullJob.summaryModel} · Prompt: ${fullJob.summaryPrompt} · ${when}`;
+        status.textContent = t('detail.summary.meta', { model: fullJob.summaryModel, prompt: fullJob.summaryPrompt, when });
         root.appendChild(status);
 
         const wrap = document.createElement('div');
@@ -445,7 +452,7 @@ export function mountDetail() {
       } else {
         const status = document.createElement('div');
         status.className = 'detail__meta';
-        status.textContent = 'Chưa có bản tóm tắt. Bấm "✨ Tóm tắt" để tạo.';
+        status.textContent = t('detail.summary.noSummaryYet');
         root.appendChild(status);
       }
 
@@ -466,13 +473,7 @@ export function mountDetail() {
           // Persona 10: users don't know what an "API key" is.
           const cfg = sc.getConfig();
           const preset = sc.PROVIDERS[cfg.provider] || sc.PROVIDERS.gemini;
-          const goGetKey = confirm(
-            'Bạn chưa có API key cho AI tóm tắt.\n\n' +
-            'Bước 1: Lấy key miễn phí tại:\n' +
-            preset.keyURL + '\n\n' +
-            'Bước 2: Mở Settings để dán key.\n\n' +
-            'Mở Settings ngay?'
-          );
+          const goGetKey = confirm(t('errors.noApiKeyShort', { url: preset.keyURL }));
           if (goGetKey) {
             settingsCtl.open().catch(() => {});
           }
@@ -511,16 +512,16 @@ export function mountDetail() {
         const timer = setTimeout(() => controller.abort(new Error('timeout')), 90_000);
         btn.disabled = true;
         const orig = btn.textContent;
-        btn.textContent = 'Đang tóm tắt...';
+        btn.textContent = t('loading.summarize');
         btn.innerHTML = `<img src="/loading/cat-loader.gif" class="btn-loader" alt="">${btn.textContent}`;
         // tab visibility handler (existing) preserved
         let tabHidden = false;
         const onVis = () => {
           if (document.visibilityState === 'hidden') {
             tabHidden = true;
-            btn.textContent = 'Đang tóm tắt (tab ẩn)...';
+            btn.textContent = t('loading.summarizeHidden');
           } else if (tabHidden) {
-            btn.textContent = 'Đang tóm tắt...';
+            btn.textContent = t('loading.summarize');
             store.setState({});
           }
         };
@@ -530,7 +531,7 @@ export function mountDetail() {
           if (!isCustom) {
             const promptsList = await api.listPrompts();
             const promptEntry = promptsList.find(p => p.name === chosenPromptName);
-            if (!promptEntry) throw new Error(`Không tìm thấy prompt: ${chosenPromptName}`);
+            if (!promptEntry) throw new Error(t('errors.promptNotFound', { name: chosenPromptName }));
             promptContent = promptEntry.content;
           }
 
@@ -567,22 +568,18 @@ export function mountDetail() {
         } catch (err) {
           const code = err.code || (err.body && err.body.code);
           if (code === 'NO_API_KEY') {
-            if (confirm('Chưa có API key cho AI tóm tắt. Mở Settings để thêm ngay?')) {
+            if (confirm(t('errors.noApiKeyOpenSettings'))) {
               settingsCtl.open().catch(() => {});
             }
           } else if (err.status === 429 || err.status === 403) {
-            alert('Provider đang chặn IP này. Đổi mạng hoặc dùng VPN.');
+            alert(t('errors.providerBlocked'));
           } else if (err.status === 400 || err.status === 401) {
             // Bad / expired / revoked key. Surface the real provider message
             // so the user can act on it, and offer to reopen settings.
-            const open = confirm(
-              'API key bị provider từ chối:\n\n' +
-              (err.message || 'Bad request') + '\n\n' +
-              'Mở Settings để dán key khác?'
-            );
+            const open = confirm(t('errors.keyRejected', { msg: err.message || 'Bad request' }));
             if (open) settingsCtl.open().catch(() => {});
           } else {
-            alert('Lỗi tóm tắt: ' + err.message);
+            alert(t('errors.summarizeFailed', { msg: err.message }));
           }
           btn.disabled = false;
           btn.innerHTML = '';
@@ -628,9 +625,9 @@ function renderPhaseChips(job) {
   //   90-100: write file
   // We use 4 chips with simple labels.
   const phases = [
-    { name: 'Tải audio', range: [0, 60] },
-    { name: 'Phiên âm', range: [60, 90] },
-    { name: 'Lưu file', range: [90, 100] },
+    { name: t('detail.progress.phase.audio'), range: [0, 60] },
+    { name: t('detail.progress.phase.transcribe'), range: [60, 90] },
+    { name: t('detail.progress.phase.save'), range: [90, 100] },
   ];
   const chips = phases.map((p) => {
     const active = progress >= p.range[0] && progress < p.range[1];
@@ -649,7 +646,7 @@ function renderProgress(job) {
   if (job.status === 'done') return null;
   if (job.status === 'error') return null;
   if (job.status === 'blocked') return null;
-  const step = escapeHtml(job.step || 'Đang xử lý...');
+  const step = escapeHtml(job.step || t('detail.progress.step'));
   const progress = Math.max(0, Math.min(100, Number(job.progress || 0)));
   const eta = escapeHtml(formatEta(job.etaSeconds));
   // Spinner on the right side during the download + whisper phases. Hides
@@ -657,13 +654,13 @@ function renderProgress(job) {
   // own block).
   const showSpinner = !['done', 'error', 'blocked'].includes(job.status);
   // Inline cat-loader GIF — same asset used by the page overlay + button loader.
-  const spinner = showSpinner ? '<img class="detail__progress-spinner" src="/loading/cat-loader.gif" alt="Đang xử lý">' : '';
+  const spinner = showSpinner ? `<img class="detail__progress-spinner" src="/loading/cat-loader.gif" alt="${t('detail.progress.spinnerAlt')}">` : '';
   // Phase indicators: small chips showing which pipeline stage the job is in.
   // These are visual cues only — the underlying bar reflects actual progress.
   const phaseHtml = renderPhaseChips(job);
   const partial = job.transcriptText
     ? `<pre class="detail__partial-text">${escapeHtml(job.transcriptText)}</pre>`
-    : `<div class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""><div class="detail__partial-empty-text">Đang chờ dữ liệu...</div></div>`;
+    : `<div class="detail__partial-empty"><img class="detail__partial-empty-loader" src="/loading/cat-loader.gif" alt=""><div class="detail__partial-empty-text">${t('detail.progress.partialEmpty')}</div></div>`;
   // Progress is now shown via stage label + ETA + phase chips. The bar was
   // removed per feedback — the animated GIF + phase chips already convey
   // ongoing progress, and the bar competes for attention with the empty
@@ -689,44 +686,44 @@ function explainError(rawMsg) {
   const lower = msg.toLowerCase();
   if (/No captions available|whisper produced no segments/i.test(msg)) {
     return {
-      cause: 'Whisper không phiên âm được audio của video này.',
-      advice: 'Có thể video không có audio rõ (nhạc thuần, slideshow) hoặc quá ngắn. Thử video khác cùng kênh.',
+      cause: t('explainError.noCaptions.cause'),
+      advice: t('explainError.noCaptions.advice'),
     };
   }
   if (/HTTP Error 403|unable to download video data/i.test(msg)) {
     return {
-      cause: 'YouTube chặn IP server (403).',
-      advice: 'Đợi 30s rồi bấm "🔁 Retry", hoặc đổi mạng / dùng VPN nếu vẫn lỗi.',
+      cause: t('explainError.forbidden.cause'),
+      advice: t('explainError.forbidden.advice'),
     };
   }
   if (/429|too many requests/i.test(lower)) {
     return {
-      cause: 'YouTube rate-limit (429).',
-      advice: 'Đợi 30s rồi bấm "🔁 Retry".',
+      cause: t('explainError.rateLimit.cause'),
+      advice: t('explainError.rateLimit.advice'),
     };
   }
   if (/private video|sign in if you/i.test(lower)) {
     return {
-      cause: 'Video ở chế độ riêng tư.',
-      advice: 'Job sẽ bị xóa tự động, không thể tóm tắt video private.',
+      cause: t('explainError.private.cause'),
+      advice: t('explainError.private.advice'),
     };
   }
   if (/sign in to confirm|bot/i.test(lower)) {
     return {
-      cause: 'YouTube nghi IP là bot.',
-      advice: 'Đổi mạng / dùng VPN, hoặc paste link video khác.',
+      cause: t('explainError.botCheck.cause'),
+      advice: t('explainError.botCheck.advice'),
     };
   }
   if (/unable to extract|truncated_id|incomplete youtube/i.test(lower)) {
     return {
-      cause: 'URL không hợp lệ hoặc video đã bị xóa.',
-      advice: 'Kiểm tra lại link YouTube — mở trong tab mới để xem có play được không.',
+      cause: t('explainError.badUrl.cause'),
+      advice: t('explainError.badUrl.advice'),
     };
   }
   if (/network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(lower)) {
     return {
-      cause: 'Mất kết nối mạng tới YouTube.',
-      advice: 'Kiểm tra mạng rồi bấm "🔁 Retry".',
+      cause: t('explainError.network.cause'),
+      advice: t('explainError.network.advice'),
     };
   }
   return null;
@@ -738,18 +735,18 @@ function renderJobError(root, fullJob) {
 
   const head = document.createElement('div');
   head.className = 'detail__error-head';
-  head.textContent = `❌ Lỗi: ${fullJob.error || 'không rõ'}`;
+  head.textContent = t('detail.error.head', { msg: fullJob.error || t('detail.error.headUnknown') });
   wrap.appendChild(head);
 
   const translation = explainError(fullJob.error);
   if (translation) {
     const cause = document.createElement('div');
     cause.className = 'detail__error-cause';
-    cause.textContent = '🔍 ' + translation.cause;
+    cause.textContent = t('detail.error.causePrefix') + translation.cause;
     wrap.appendChild(cause);
     const advice = document.createElement('div');
     advice.className = 'detail__error-advice';
-    advice.textContent = '💡 ' + translation.advice;
+    advice.textContent = t('detail.error.advicePrefix') + translation.advice;
     wrap.appendChild(advice);
   }
 
@@ -757,14 +754,14 @@ function renderJobError(root, fullJob) {
   // un-listed the video between attempts.
   const retry = document.createElement('button');
   retry.className = 'btn detail__error-retry';
-  retry.textContent = '🔁 Retry job này';
+  retry.textContent = t('detail.error.retryBtn');
   retry.addEventListener('click', async () => {
     try {
       await withButtonLoading(retry, async () => {
         await api.retryJob(fullJob.id);
-      }, { label: 'Đang xếp lại...' });
+      }, { label: t('loading.requeuing') });
     } catch (err) {
-      retry.textContent = '⚠ ' + (err.message || 'lỗi');
+      retry.textContent = t('detail.error.retryErrorPrefix') + (err.message || t('jobItem.genericError'));
       retry.disabled = false;
     }
   });
@@ -773,7 +770,7 @@ function renderJobError(root, fullJob) {
   // Raw message in monospace so devs can copy-paste when bug-bashing.
   const raw = document.createElement('pre');
   raw.className = 'detail__error-raw';
-  raw.textContent = fullJob.error || '(no detail)';
+  raw.textContent = fullJob.error || t('detail.error.rawFallback');
   wrap.appendChild(raw);
 
   root.appendChild(wrap);
@@ -784,19 +781,19 @@ function renderJobBlocked(root, fullJob) {
   wrap.className = 'detail__blocked';
   const msg = document.createElement('div');
   msg.className = 'detail__meta';
-  msg.textContent = '⏸ ' + (fullJob.error || 'YouTube đang chặn IP, đợi ~30s...');
+  msg.textContent = '� ' + (fullJob.error || t('detail.blocked.default'));
   wrap.appendChild(msg);
 
   const retry = document.createElement('button');
   retry.className = 'btn';
-  retry.textContent = '▶ Resume queue ngay';
+  retry.textContent = t('detail.blocked.resumeBtn');
   retry.addEventListener('click', async () => {
     try {
       await withButtonLoading(retry, async () => {
         await api.resumeAll();
-      }, { label: 'Đang resume...' });
+      }, { label: t('loading.resume') });
     } catch (err) {
-      retry.textContent = '⚠ ' + (err.message || 'lỗi');
+      retry.textContent = t('detail.error.retryErrorPrefix') + (err.message || t('jobItem.genericError'));
       retry.disabled = false;
     }
   });

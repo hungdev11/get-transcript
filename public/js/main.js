@@ -4,8 +4,17 @@ import { mountSidebar } from './components/sidebar.js';
 import { mountDetail } from './components/detail.js';
 import { mountOnboardingChecklist } from './components/onboardingChecklist.js';
 import { initTheme, cyclePreference, getPreference } from './theme.mjs';
+import { initI18n, applyTranslations, onLocaleChange } from './i18n.mjs';
 
 async function main() {
+  // 0. Init i18n first so initial DOM textContent is translated before
+  // components render their own static text.
+  await initI18n();
+  applyTranslations();
+
+  // Re-apply when locale changes (locale switcher wired in Task 3).
+  onLocaleChange(() => applyTranslations());
+
   // 1. Load initial data
   try {
     const jobs = await api.listJobs();

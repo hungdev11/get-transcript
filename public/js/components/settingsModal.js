@@ -2,6 +2,7 @@ import { setKey, getKey, setConfig, getConfig, PROVIDERS, readKeys, listModels, 
 import { api } from '../api.js';
 import { showToast } from './toast.js';
 import { withButtonLoading } from './loading.js';
+import { t } from '../i18n.mjs';
 
 /**
  * Settings modal — single tabbed dialog owning BOTH AI config and prompt
@@ -38,10 +39,10 @@ const modelCache = new Map();
 // modelCache + active ping controller.
 let _singleton = null;
 
-const TABS = [
-  { id: 'ai', label: '🤖 AI' },
-  { id: 'prompt', label: '📝 Prompt' },
-];
+const TAB_KEYS = {
+  ai: 'settings.tabAi',
+  prompt: 'settings.tabPrompt',
+};
 
 function getSingleton() {
   if (_singleton) return _singleton;
@@ -117,7 +118,7 @@ function buildModal(modal) {
 
     const title = document.createElement('h2');
     title.id = 'settings-modal-title';
-    title.textContent = '⚙ Cài đặt';
+    title.textContent = t('settings.title');
     shell.appendChild(title);
 
     const tabBar = document.createElement('div');
@@ -129,7 +130,7 @@ function buildModal(modal) {
       tab.className = 'settings-tab';
       tab.dataset.tabId = t.id;
       tab.setAttribute('role', 'tab');
-      tab.textContent = t.label;
+      tab.textContent = t(TAB_KEYS[t.id]);
       if (t.id === activeTab) tab.classList.add('settings-tab--active');
       tab.addEventListener('click', () => switchTab(t.id));
       tabBar.appendChild(tab);
@@ -158,13 +159,13 @@ function buildModal(modal) {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn';
-    cancelBtn.textContent = 'Hủy';
+    cancelBtn.textContent = t('settings.cancel');
     cancelBtn.addEventListener('click', close);
     const saveBtn = document.createElement('button');
     saveBtn.type = 'submit';
     saveBtn.className = 'btn btn--primary';
     saveBtn.id = 'settings-save';
-    saveBtn.textContent = '💾 Lưu & kiểm tra';
+    saveBtn.textContent = t('settings.save');
     buttons.appendChild(cancelBtn);
     buttons.appendChild(saveBtn);
     shell.appendChild(buttons);
@@ -273,20 +274,20 @@ function buildModal(modal) {
     const customSelected = isCustomModel ? 'selected' : '';
 
     const statusLabel = isCacheFresh
-      ? `Model (${modelList.length} đã cache)`
-      : `Model (${modelList.length} mặc định)`;
+        ? t('settings.ai.modelStatusCached', { n: modelList.length })
+        : t('settings.ai.modelStatusDefault', { n: modelList.length });
 
     form.innerHTML = `
       <div class="settings-section settings-section--basic">
         <div class="settings-section-header">
-          <span>AI tóm tắt</span>
+          <span>${t('settings.ai.summaryBadge')}</span>
           <span class="settings-badge ${hasKey ? 'settings-badge--active' : 'settings-badge--muted'}" id="provider-key-badge">
-            ${hasKey ? 'Đã có key' : 'Chưa có key'}
+            ${hasKey ? t('settings.ai.hasKey') : t('settings.ai.noKey')}
           </span>
         </div>
 
         <p class="settings-help">
-          Chọn provider AI và dán API key. Key chỉ lưu trong trình duyệt (localStorage), không gửi lên server.
+          ${t('settings.ai.help')}
         </p>
 
         <label>
@@ -298,18 +299,18 @@ function buildModal(modal) {
 
         <label>
           <span>
-            API key (${escapeHtml(preset.label)})
-            ${hasKey ? '<span class="settings-badge settings-badge--active" id="settings-key-state">Đã lưu</span>' : ''}
+            ${t('settings.ai.apiKeyLabel', { label: escapeHtml(preset.label) })}
+            ${hasKey ? `<span class="settings-badge settings-badge--active" id="settings-key-state">${t('settings.ai.keySaved')}</span>` : ''}
           </span>
-          <input type="password" name="apiKey" autocomplete="off" placeholder="${hasKey ? '•••••• (đã lưu — để trống nếu không muốn đổi)' : escapeHtml(preset.keyPlaceholder)}" />
+          <input type="password" name="apiKey" autocomplete="off" placeholder="${hasKey ? t('settings.ai.apiKeyPlaceholder') : escapeHtml(preset.keyPlaceholder)}" />
           <small>${escapeHtml(preset.keyHint)}.</small>
           ${hasKey ? `
-          <button type="button" class="settings-btn-inline settings-btn-danger" id="settings-clear-key" title="Xoá key đã lưu cho ${escapeHtml(preset.label)}">
-            🗑 Xoá key đã lưu
+          <button type="button" class="settings-btn-inline settings-btn-danger" id="settings-clear-key" title="${t('settings.ai.clearKeyTitle', { label: escapeHtml(preset.label) })}">
+            ${t('settings.ai.clearKey')}
           </button>
           ` : `
           <div class="settings-get-key">
-            Chưa có key? <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">Lấy API key miễn phí tại ${escapeHtml(preset.label)} →</a>
+            ${t('settings.ai.getKeyPrompt')} <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">${t('settings.ai.getKeyLink', { label: escapeHtml(preset.label) })}</a>
           </div>
           `}
         </label>
@@ -317,21 +318,21 @@ function buildModal(modal) {
         <label>
           <span class="settings-model-row">
             <span>Model</span>
-            <button type="button" class="settings-btn-inline" id="settings-refresh-models" title="Tải lại danh sách model từ API">
-              🔄 Refresh
+            <button type="button" class="settings-btn-inline" id="settings-refresh-models" title="${t('settings.ai.modelRefreshTitle')}">
+              ${t('settings.ai.modelRefresh')}
             </button>
           </span>
           <select name="model" id="settings-model">
             ${modelOptionsHtml}
-            <option value="${CUSTOM_MODEL_SENTINEL}" ${customSelected}>Khác (nhập tay)...</option>
+            <option value="${CUSTOM_MODEL_SENTINEL}" ${customSelected}>${t('settings.ai.customOption')}</option>
           </select>
           <small class="settings-model-status" id="settings-model-status">${escapeHtml(statusLabel)}</small>
         </label>
 
         <label id="settings-custom-model-wrap" style="${isCustomModel ? '' : 'display: none;'}">
-          <span>Tên model tuỳ chỉnh</span>
+          <span>${t('settings.ai.customLabel')}</span>
           <input type="text" name="customModelInput" id="settings-custom-model-input" value="${escapeHtml(customModelValue)}" placeholder="vd: gpt-4-turbo, claude-3-5-sonnet-latest, gemini-1.5-pro" />
-          <small>Điền đúng model id mà provider của bạn hỗ trợ.</small>
+          <small>${t('settings.ai.customHint')}</small>
         </label>
 
         <div class="settings-ping-result" id="settings-ping-result" hidden></div>
@@ -339,25 +340,25 @@ function buildModal(modal) {
 
       <details class="settings-section settings-section--advanced" open>
         <summary class="settings-section-header">
-          <span>Nâng cao — Base URL</span>
+          <span>${t('settings.ai.advancedBaseUrl')}</span>
           <span class="settings-section-chevron">▾</span>
         </summary>
 
         ${preset.supportsBaseURL === false ? `
         <label class="settings-toggle">
           <input type="checkbox" id="settings-enable-baseurl" />
-          <span>Dùng Base URL tuỳ chỉnh (proxy / OpenAI-compatible gateway)</span>
+          <span>${t('settings.ai.useCustomBaseUrl')}</span>
         </label>
         <label id="settings-baseurl-wrap" style="display: none;">
-          <span>Base URL</span>
+          <span>${t('settings.ai.baseUrlLabel')}</span>
           <input type="text" name="baseURL" value="${escapeHtml(cfg.baseURL || '')}" placeholder="${escapeHtml(preset.defaultBaseURL)}" />
-          <small>Mặc định của ${escapeHtml(preset.label)} là <code>${escapeHtml(preset.defaultBaseURL)}</code>. Chỉ đổi khi dùng proxy hoặc gateway tương thích.</small>
+          <small>${t('settings.ai.baseUrlDefaultHint', { label: escapeHtml(preset.label), url: escapeHtml(preset.defaultBaseURL) })}</small>
         </label>
         ` : `
         <label>
-          <span>Base URL</span>
+          <span>${t('settings.ai.baseUrlLabel')}</span>
           <input type="text" name="baseURL" value="${escapeHtml(cfg.baseURL || '')}" placeholder="${escapeHtml(preset.defaultBaseURL)}" />
-          <small>Dùng cho OpenAI-compatible (OpenRouter, Azure, Ollama...). Để trống = mặc định của provider.</small>
+          <small>${t('settings.ai.baseUrlOpenAIHint')}</small>
         </label>
         `}
       </details>
@@ -414,13 +415,13 @@ function buildModal(modal) {
       if (!newSlotHasKey) {
         const otherProviders = Object.keys(PROVIDERS).filter((p) => p !== newProviderId && getKey(p));
         const hint = otherProviders.length
-          ? ` (bạn đã có key cho ${otherProviders.map((p) => PROVIDERS[p].label).join(', ')} — không dùng chung được)`
+          ? t('settings.ai.switchNoKeyHint', { labels: otherProviders.map((p) => PROVIDERS[p].label).join(', ') })
           : '';
         const pingPanel = form.querySelector('#settings-ping-result');
         pingPanel.hidden = false;
         pingPanel.innerHTML = `
           <div class="settings-ping-result__warn">
-            ⚠ ${escapeHtml(newProviderPreset.label)} chưa có API key${hint}. Dán key vào ô phía trên rồi bấm Lưu.
+            ${t('settings.ai.switchNoKeyWarn', { label: escapeHtml(newProviderPreset.label), hint })}
           </div>`;
       }
       // Rebuild AI pane to reflect the new provider's defaults + presets.
@@ -445,14 +446,14 @@ function buildModal(modal) {
       await withButtonLoading(refreshBtn, async () => {
         modelCache.delete(pid);
         await fetchModelsForForm(form, pid);
-      }, { label: 'Đang tải model...' });
+      }, { label: t('settings.ai.modelStatusLoading') });
     });
 
     const clearKeyBtn = form.querySelector('#settings-clear-key');
     if (clearKeyBtn) {
       clearKeyBtn.addEventListener('click', async () => {
         const pid = providerSelect.value;
-        if (!confirm(`Xoá API key đã lưu cho ${PROVIDERS[pid]?.label || pid}?`)) return;
+        if (!confirm(t('settings.ai.clearKeyTitle', { label: PROVIDERS[pid]?.label || pid }))) return;
         const { clearKey } = await import('../summarize-client.mjs');
         clearKey(pid);
         renderedPane.delete('ai');
@@ -460,7 +461,7 @@ function buildModal(modal) {
         await ensureTabReady('ai');
         const freshForm = renderedPane.get('ai');
         fetchModelsForForm(freshForm, pid);
-        showToast('Đã xoá key', 'info');
+        showToast(t('settings.ai.keyRemoved'), 'info');
       });
     }
 
@@ -506,11 +507,11 @@ function buildModal(modal) {
     // empty-key request hits the provider and returns 403, polluting the
     // console and the status line.
     if (!apiKey) {
-      statusEl.textContent = `Model (${preset.models.length} mặc định — dán API key để tải danh sách)`;
+      statusEl.textContent = t('settings.ai.modelStatusDefaultNoKey', { n: preset.models.length });
       return;
     }
 
-    statusEl.textContent = 'Đang tải model...';
+    statusEl.textContent = t('settings.ai.modelStatusLoading');
 
     const result = await listModels(providerId, {
       apiKey,
@@ -522,12 +523,12 @@ function buildModal(modal) {
         models: result.models,
         baseURL: cfg.baseURL || '',
       });
-      statusEl.textContent = `Model (${result.models.length} mặc định — không fetch được)`;
+      statusEl.textContent = t('settings.ai.modelStatusDefaultFetchFailed', { n: result.models.length });
       return;
     }
 
     if (!result.ok) {
-      statusEl.textContent = `Lỗi fetch: ${result.error} — dùng ${preset.models.length} mặc định`;
+      statusEl.textContent = t('settings.ai.modelStatusFetchError', { err: result.error, n: preset.models.length });
       return;
     }
 
@@ -535,10 +536,10 @@ function buildModal(modal) {
       models: result.models,
       baseURL: cfg.baseURL || '',
     });
-    statusEl.textContent = `Model (${result.models.length} từ API)`;
+    statusEl.textContent = t('settings.ai.modelStatusFetched', { n: result.models.length });
 
     const currentValue = select.value;
-    const sentinelOption = `<option value="${CUSTOM_MODEL_SENTINEL}">Khác (nhập tay)...</option>`;
+    const sentinelOption = `<option value="${CUSTOM_MODEL_SENTINEL}">${t('settings.ai.customOption')}</option>`;
     const newOptions = result.models.map((m) => {
       const sel = m === currentValue ? 'selected' : '';
       return `<option value="${escapeHtml(m)}" ${sel}>${escapeHtml(m)}</option>`;
@@ -572,37 +573,37 @@ function buildModal(modal) {
     form.innerHTML = `
       <div class="settings-section settings-section--basic">
         <div class="settings-section-header">
-          <span>Prompt template (.md)</span>
+          <span>${t('settings.prompt.templateLabel')}</span>
           <span class="settings-badge ${isCustom ? 'settings-badge--muted' : 'settings-badge--active'}" id="default-prompt-badge">
-            ${isCustom ? 'Đang bị override' : 'Đang dùng'}
+            ${isCustom ? t('settings.prompt.overridden') : t('settings.prompt.active')}
           </span>
         </div>
 
         <p class="settings-help">
-          Prompt dùng chung cho tất cả video. Đổi khi bản tóm tắt chưa đúng ý.
+          ${t('settings.prompt.help')}
         </p>
 
         <label>
-          <span>Prompt mặc định</span>
+          <span>${t('settings.prompt.defaultLabel')}</span>
           <select name="defaultPrompt">
             ${promptOptionsHtml}
           </select>
-          <small>Áp dụng cho tất cả video. Khi custom prompt trống, prompt này được gửi cho LLM (kèm quy tắc timestamp).</small>
+          <small>${t('settings.prompt.defaultHint')}</small>
         </label>
       </div>
 
       <details class="settings-section settings-section--advanced" open>
         <summary class="settings-section-header">
-          <span>Nâng cao — Custom prompt</span>
+          <span>${t('settings.prompt.advancedCustom')}</span>
           <span class="settings-badge ${isCustom ? 'settings-badge--active' : 'settings-badge--muted'}" id="custom-prompt-badge">
-            ${isCustom ? 'Đang dùng' : 'Bỏ qua'}
+            ${isCustom ? t('settings.prompt.active') : t('settings.prompt.bypassed')}
           </span>
         </summary>
 
         <label>
-          <span>Nội dung custom prompt</span>
-          <textarea name="customPrompt" id="custom-prompt-textarea" rows="8" placeholder="Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.">${escapeHtml(initialCustomText)}</textarea>
-          <small>Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn. Quy tắc timestamp vẫn được tự động ghép vào (trừ khi prompt của bạn đã có sẵn).</small>
+          <span>${t('settings.prompt.customLabel')}</span>
+          <textarea name="customPrompt" id="custom-prompt-textarea" rows="8" placeholder="${t('settings.prompt.customPlaceholder')}">${escapeHtml(initialCustomText)}</textarea>
+          <small>${t('settings.prompt.customHint')}</small>
         </label>
       </details>
     `;
@@ -620,9 +621,9 @@ function buildModal(modal) {
 
     const refreshBadges = () => {
       const on = ta.value.trim().length > 0;
-      customBadge.textContent = on ? 'Đang dùng' : 'Bỏ qua';
+      customBadge.textContent = on ? t('settings.prompt.active') : t('settings.prompt.bypassed');
       customBadge.className = `settings-badge ${on ? 'settings-badge--active' : 'settings-badge--muted'}`;
-      defaultBadge.textContent = on ? 'Đang bị override' : 'Đang dùng';
+      defaultBadge.textContent = on ? t('settings.prompt.overridden') : t('settings.prompt.active');
       defaultBadge.className = `settings-badge ${on ? 'settings-badge--muted' : 'settings-badge--active'}`;
     };
     ta.addEventListener('input', refreshBadges);
@@ -696,7 +697,7 @@ function buildModal(modal) {
       try {
         window.dispatchEvent(new CustomEvent('prompt-config-changed'));
       } catch {}
-      showToast('Đã lưu cấu hình prompt', 'success');
+      showToast(t('settings.savedPrompt'), 'success');
       // Reset cached pane so next open shows the persisted values.
       renderedPane.delete('prompt');
       primedPane.delete('prompt');
@@ -730,7 +731,7 @@ function buildModal(modal) {
         .filter(([pid, k]) => k && pid !== newProvider)
         .map(([pid]) => PROVIDERS[pid]?.label || pid);
       const hint = (oldProvider !== newProvider && otherSavedKeys.length)
-        ? `<br><small>Bạn đã có key cho ${otherSavedKeys.join(', ')} — key này không dùng được cho ${escapeHtml(preset.label)}. Lấy key mới tại <a href="${escapeHtml(preset.keyURL)}" target="_blank" rel="noopener noreferrer">${escapeHtml(preset.label)}</a>.</small>`
+        ? t('settings.ai.missingKeyHint', { labels: otherSavedKeys.join(', '), label: escapeHtml(preset.label), url: escapeHtml(preset.keyURL) })
         : '';
       // Surface in the SHELL feedback panel so the error is visible
       // regardless of which tab is active.
@@ -738,14 +739,14 @@ function buildModal(modal) {
         feedbackHolder.el.hidden = false;
         feedbackHolder.el.innerHTML = `
           <div class="settings-ping-result__error">
-            ❌ Thiếu API key cho ${escapeHtml(preset.label)}. Dán key vào ô phía trên (tab AI) trước khi lưu.${hint}
+            ${t('settings.ai.missingKeyError', { label: escapeHtml(preset.label), hint })}
           </div>`;
       }
       // Also surface in the AI tab's own panel.
       pingPanel.hidden = false;
       pingPanel.innerHTML = `
         <div class="settings-ping-result__error">
-          ❌ Thiếu API key cho ${escapeHtml(preset.label)}. Dán key vào ô phía trên trước khi lưu.${hint}
+          ${t('settings.ai.missingKeyErrorNoTab', { label: escapeHtml(preset.label), hint })}
         </div>`;
       return;
     }
@@ -757,9 +758,7 @@ function buildModal(modal) {
       if (expectedPrefix && !cleanedNewKey.startsWith(expectedPrefix)) {
         const warnHtml = `
           <div class="settings-ping-result__warn">
-            ⚠ Key <code>${escapeHtml(cleanedNewKey.slice(0, 8))}…</code> không bắt đầu bằng
-            <code>${escapeHtml(expectedPrefix)}</code> — đây là key của ${escapeHtml(preset.label)} chứ?
-            Vẫn lưu và thử ping...
+            ${t('settings.ai.keyPrefixWarn', { key: escapeHtml(cleanedNewKey.slice(0, 8)) + '…', prefix: escapeHtml(expectedPrefix), label: escapeHtml(preset.label) })}
           </div>`;
         pingPanel.hidden = false;
         pingPanel.innerHTML = warnHtml;
@@ -794,12 +793,12 @@ function buildModal(modal) {
     pingController = controller;
     const timer = setTimeout(() => controller.abort(new Error('timeout')), PING_TIMEOUT_MS);
     pingPanel.hidden = false;
-    pingPanel.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
+    pingPanel.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt="">${t('settings.ai.pinging')}</div>`;
     // Same loading state in the shell panel so Prompt-tab users see
     // something is happening (otherwise they see a disabled button + nothing).
     if (feedbackHolder.el) {
       feedbackHolder.el.hidden = false;
-      feedbackHolder.el.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt=""> Đang kiểm tra cấu hình...</div>`;
+      feedbackHolder.el.innerHTML = `<div class="settings-ping-result__loading"><img class="spinner" src="/loading/cat-loader.gif" alt="">${t('settings.ai.pinging')}</div>`;
     }
 
     const result = await pingConfig({
@@ -814,7 +813,7 @@ function buildModal(modal) {
     if (result.ok) {
       pingPanel.hidden = true;
       if (feedbackHolder.el) feedbackHolder.el.hidden = true;
-      showToast(`Cấu hình OK (~${result.latencyMs}ms)`, 'success');
+      showToast(t('settings.savedOk', { ms: result.latencyMs }), 'success');
       const cached = modelCache.get(newProvider);
       if (cached && cached.baseURL !== (newBaseURL || '')) {
         modelCache.delete(newProvider);
@@ -829,21 +828,21 @@ function buildModal(modal) {
     }
 
     // Failure: keep modal open, show error + retry.
-    const errMsg = result.error || 'Lỗi không xác định';
+    const errMsg = result.error || t('settings.ai.unknownError');
     const errStatus = result.status ? ` [HTTP ${result.status}]` : '';
     pingPanel.innerHTML = `
       <div class="settings-ping-result__error">
-        ❌ Ping thất bại${errStatus}: ${escapeHtml(errMsg)}
+        ${t('settings.ai.pingFailed', { status: errStatus, err: escapeHtml(errMsg) })}
       </div>
-      <button type="button" class="btn" id="settings-ping-retry">🔄 Thử lại</button>
+      <button type="button" class="btn" id="settings-ping-retry">${t('settings.ai.retryBtn')}</button>
     `;
     // Mirror to shell panel so Prompt-tab users see the error + retry button.
     if (feedbackHolder.el) {
       feedbackHolder.el.innerHTML = `
         <div class="settings-ping-result__error">
-          ❌ Ping thất bại${errStatus}: ${escapeHtml(errMsg)}
+          ${t('settings.ai.pingFailed', { status: errStatus, err: escapeHtml(errMsg) })}
         </div>
-        <button type="button" class="btn" id="settings-feedback-retry">🔄 Thử lại</button>
+        <button type="button" class="btn" id="settings-feedback-retry">${t('settings.ai.retryBtn')}</button>
       `;
       const fbRetry = feedbackHolder.el.querySelector('#settings-feedback-retry');
       if (fbRetry) fbRetry.addEventListener('click', () => { handleSave(); });

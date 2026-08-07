@@ -1,0 +1,271 @@
+{
+  "app": {
+    "title": "YouTube Transcript",
+    "poweredBy": "Powered By Claude"
+  },
+  "header": {
+    "faqTitle": "Câu hỏi thường gặp",
+    "themeTitle": "Đổi giao diện (Sáng / Tối / Hệ thống)"
+  },
+  "sidebar": {
+    "statsLine": "Tổng: {total} · Xong: {done} · Lỗi: {error} · Đang chờ: {queued}",
+    "totalProgressLabel": "Tổng tiến độ",
+    "inputPlaceholder": "Dán link YouTube (video hoặc playlist)...",
+    "submitBtn": "+ Thêm",
+    "sampleBtn": "📺 Thử với video mẫu",
+    "sampleBtnTitle": "Thử nhanh với video mẫu",
+    "clearAll": "🗑 Clear all",
+    "clearAllTitle": "Xóa tất cả job trong hàng đợi",
+    "settingsBtn": "⚙ Cài đặt",
+    "settingsTitle": "Cấu hình AI & prompt",
+    "blockBannerText": "⚠ YouTube đang chặn IP. Đợi rồi bấm [Resume].",
+    "resumeBtn": "Resume",
+    "resizeTitle": "Kéo để thay đổi độ rộng"
+  },
+  "detail": {
+    "emptySelect": "← Chọn một video để xem transcript",
+    "emptyHero": {
+      "icon": "📺",
+      "title": "Tóm tắt YouTube bằng AI",
+      "feature1": "Tóm tắt tự động bằng AI",
+      "feature2": "Click [mm:ss] để nhảy đến đoạn đó trong video",
+      "feature3": "Hỏi đáp về nội dung video",
+      "sampleBtn": "▶ Thử với video mẫu",
+      "hint": "Hoặc paste link YouTube bất kỳ vào ô bên trái"
+    },
+    "tab": {
+      "original": "Bản gốc",
+      "summary": "Bản tóm tắt"
+    },
+    "copyLink": "📋 Copy link",
+    "copyLinkTitle": "Sao chép liên kết YouTube",
+    "copied": "✓ Đã copy",
+    "copyError": "✗ Lỗi",
+    "processing": "<img class=\"detail__processing-loader\" src=\"/loading/cat-loader.gif\" alt=\"\"> Đang xử lý...",
+    "summarizing": "<img class=\"detail__banner-loader\" src=\"/loading/cat-loader.gif\" alt=\"\"> Đang tóm tắt video này... (chuyển tab được, bản tóm tắt sẽ hiện khi xong)",
+    "metaFallback": "Trạng thái: {status} · {pct}%{playlist}",
+    "summary": {
+      "promptLabel": "Prompt: <strong>{name}</strong>",
+      "promptLabelCustom": "(custom từ prompt modal)",
+      "editLink": " · <a href=\"#\" class=\"detail__prompt-edit\">đổi trong Cấu hình prompt</a>",
+      "doSummarize": "✨ Tóm tắt",
+      "resummarize": "↻ Tóm tắt lại",
+      "preview": "Preview",
+      "downloadMd": "⬇ .md",
+      "tooShortWarn": "⚠ Transcript quá ngắn ({chars} ký tự, ~{words} từ) — không cần tóm tắt.",
+      "noTimestampWarn": "⚠ Bản tóm tắt này chưa có timestamp. Bấm \"↻ Tóm tắt lại\" để tạo lại.",
+      "meta": "Model: {model} · Prompt: {prompt} · {when}",
+      "noSummaryYet": "Chưa có bản tóm tắt. Bấm \"✨ Tóm tắt\" để tạo."
+    },
+    "progress": {
+      "step": "Đang xử lý...",
+      "spinnerAlt": "Đang xử lý",
+      "partialEmpty": "Đang chờ dữ liệu...",
+      "phase": {
+        "audio": "Tải audio",
+        "transcribe": "Phiên âm",
+        "save": "Lưu file"
+      }
+    },
+    "original": {
+      "copy": "Copy",
+      "preview": "Preview",
+      "downloadTxt": "⬇ .txt",
+      "empty": "(trống)"
+    },
+    "error": {
+      "head": "❌ Lỗi: {msg}",
+      "headUnknown": "không rõ",
+      "retryBtn": "🔁 Retry job này",
+      "rawFallback": "(no detail)",
+      "causePrefix": "🔍 ",
+      "advicePrefix": "💡 ",
+      "retryErrorPrefix": "⚠ "
+    },
+    "blocked": {
+      "default": "YouTube đang chặn IP, đợi ~30s...",
+      "resumeBtn": "▶ Resume queue ngay",
+      "resumeLabel": "Đang resume..."
+    },
+    "playlistRoot": {
+      "info": "Playlist gồm {total} video · {done} hoàn thành. Chọn một video bên sidebar để xem transcript.",
+      "downloadZip": "⤓ Tải cả playlist (ZIP)"
+    }
+  },
+  "explainError": {
+    "noCaptions": {
+      "cause": "Whisper không phiên âm được audio của video này.",
+      "advice": "Có thể video không có audio rõ (nhạc thuần, slideshow) hoặc quá ngắn. Thử video khác cùng kênh."
+    },
+    "forbidden": {
+      "cause": "YouTube chặn IP server (403).",
+      "advice": "Đợi 30s rồi bấm \"🔁 Retry\", hoặc đổi mạng / dùng VPN nếu vẫn lỗi."
+    },
+    "rateLimit": {
+      "cause": "YouTube rate-limit (429).",
+      "advice": "Đợi 30s rồi bấm \"🔁 Retry\"."
+    },
+    "private": {
+      "cause": "Video ở chế độ riêng tư.",
+      "advice": "Job sẽ bị xóa tự động, không thể tóm tắt video private."
+    },
+    "botCheck": {
+      "cause": "YouTube nghi IP là bot.",
+      "advice": "Đổi mạng / dùng VPN, hoặc paste link video khác."
+    },
+    "badUrl": {
+      "cause": "URL không hợp lệ hoặc video đã bị xóa.",
+      "advice": "Kiểm tra lại link YouTube — mở trong tab mới để xem có play được không."
+    },
+    "network": {
+      "cause": "Mất kết nối mạng tới YouTube.",
+      "advice": "Kiểm tra mạng rồi bấm \"🔁 Retry\"."
+    }
+  },
+  "loading": {
+    "submit": "Đang thêm video...",
+    "resume": "Đang resume queue...",
+    "clearing": "Đang xóa {n} job...",
+    "retry": "Đang retry...",
+    "reload": "Đang tải lại...",
+    "summarize": "Đang tóm tắt...",
+    "summarizeHidden": "Đang tóm tắt (tab ẩn)...",
+    "requeuing": "Đang xếp lại...",
+    "default": "Đang xử lý...",
+    "hidden": "Đang xử lý (tab ẩn)..."
+  },
+  "errors": {
+    "jobLimitReached": "Đã đạt giới hạn {limit} video.\n\nHãy xóa video cũ để thêm mới.\nBấm \"Xóa tất cả\" bên sidebar để xóa hết, hoặc xóa từng video qua biểu tượng 🗑.",
+    "clearAllConfirm": "Xóa tất cả {n} job trong hàng đợi?\n(Các file transcript đã hoàn thành cũng sẽ bị xóa)",
+    "noApiKeyShort": "Bạn chưa có API key cho AI tóm tắt.\n\nBước 1: Lấy key miễn phí tại:\n{url}\n\nBước 2: Mở Settings để dán key.\n\nMở Settings ngay?",
+    "noApiKeyOpenSettings": "Chưa có API key cho AI tóm tắt. Mở Settings để thêm ngay?",
+    "providerBlocked": "Provider đang chặn IP này. Đổi mạng hoặc dùng VPN.",
+    "keyRejected": "API key bị provider từ chối:\n\n{msg}\n\nMở Settings để dán key khác?",
+    "summarizeFailed": "Lỗi tóm tắt: {msg}",
+    "promptNotFound": "Không tìm thấy prompt: {name}",
+    "needSummaryFirst": "Cần tóm tắt video trước khi hỏi.",
+    "noApiKeyShortAsk": "Chưa có API key. Mở Settings để thêm.",
+    "askFailed": "Lỗi hỏi: {msg}",
+    "suggestionsFailed": "Không tạo được gợi ý: {msg}",
+    "suggestionsLoading": "Đang tạo gợi ý..."
+  },
+  "qa": {
+    "suggestionsLabel": "💡 Câu hỏi gợi ý:",
+    "regenBtn": "↻ Gợi ý câu hỏi khác",
+    "askPlaceholder": "Hỏi thêm về video này... (Enter để gửi, Shift+Enter để xuống dòng)",
+    "askSubmit": "Hỏi",
+    "askLoading": "Đang hỏi...",
+    "empty": "Chưa có câu hỏi nào. Hỏi AI về nội dung video ở dưới.",
+    "userHead": "❓ Bạn",
+    "refusedTag": "🚫 Không liên quan",
+    "refusal": "Tôi không thể trả lời câu hỏi này dựa trên nội dung video.",
+    "refusalMarker": "tôi không thể trả lời"
+  },
+  "jobItem": {
+    "status": {
+      "queued": "Đang chờ",
+      "expanding": "Đang mở rộng playlist",
+      "waiting": "Đang chờ",
+      "fetching": "Đang tải transcript",
+      "done": "Hoàn thành",
+      "error": "Lỗi",
+      "blocked": "Bị chặn (đợi 30s)"
+    },
+    "reloadTitle": "Tải lại transcript",
+    "retryTitle": "Retry",
+    "deleteTitle": "Xóa khỏi hàng đợi",
+    "spinnerAlt": "Đang xử lý",
+    "errorPrefix": "Lỗi: ",
+    "blockedWaitSuffix": " (đợi ~30s)",
+    "retryErrorPrefix": "⚠ ",
+    "genericError": "lỗi"
+  },
+  "playlistGroup": {
+    "toggleTitle": "Thu gọn / mở rộng",
+    "deleteTitle": "Xóa cả playlist",
+    "zipTitle": "Tải cả playlist (zip)",
+    "deleteConfirm": "Xóa playlist \"{name}\"?\n(Tất cả {n} video và file transcript sẽ bị xóa)",
+    "deletingLabel": "Đang xóa {n} video..."
+  },
+  "settings": {
+    "title": "⚙ Cài đặt",
+    "close": "×",
+    "tabAi": "🤖 AI",
+    "tabPrompt": "📝 Prompt",
+    "save": "💾 Lưu & kiểm tra",
+    "savedPrompt": "Đã lưu cấu hình prompt",
+    "savedOk": "Cấu hình OK (~{ms}ms)",
+    "cancel": "Hủy",
+    "ai": {
+      "summaryBadge": "AI tóm tắt",
+      "hasKey": "Đã có key",
+      "noKey": "Chưa có key",
+      "keySaved": "Đã lưu",
+      "help": "Chọn provider AI và dán API key. Key chỉ lưu trong trình duyệt (localStorage), không gửi lên server.",
+      "provider": "Provider",
+      "apiKeyLabel": "API key ({label})",
+      "apiKeyPlaceholder": "•••••• (đã lưu — để trống nếu không muốn đổi)",
+      "clearKey": "🗑 Xoá key đã lưu",
+      "clearKeyTitle": "Xoá key đã lưu cho {label}",
+      "getKeyPrompt": "Chưa có key?",
+      "getKeyLink": "Lấy API key miễn phí tại {label} →",
+      "model": "Model",
+      "modelRefresh": "🔄 Refresh",
+      "modelRefreshTitle": "Tải lại danh sách model từ API",
+      "modelStatusCached": "Model ({n} đã cache)",
+      "modelStatusDefault": "Model ({n} mặc định)",
+      "modelStatusDefaultNoKey": "Model ({n} mặc định — dán API key để tải danh sách)",
+      "modelStatusDefaultFetchFailed": "Model ({n} mặc định — không fetch được)",
+      "modelStatusFetched": "Model ({n} từ API)",
+      "modelStatusLoading": "Đang tải model...",
+      "modelStatusFetchError": "Lỗi fetch: {err} — dùng {n} mặc định",
+      "customOption": "Khác (nhập tay)...",
+      "customLabel": "Tên model tuỳ chỉnh",
+      "customHint": "Điền đúng model id mà provider của bạn hỗ trợ.",
+      "advancedBaseUrl": "Nâng cao — Base URL",
+      "useCustomBaseUrl": "Dùng Base URL tuỳ chỉnh (proxy / OpenAI-compatible gateway)",
+      "baseUrlLabel": "Base URL",
+      "baseUrlDefaultHint": "Mặc định của {label} là <code>{url}</code>. Chỉ đổi khi dùng proxy hoặc gateway tương thích.",
+      "baseUrlOpenAIHint": "Dùng cho OpenAI-compatible (OpenRouter, Azure, Ollama...). Để trống = mặc định của provider.",
+      "keyRemoved": "Đã xoá key",
+      "switchNoKeyHint": " (bạn đã có key cho {labels} — không dùng chung được)",
+      "switchNoKeyWarn": "⚠ {label} chưa có API key{hint}. Dán key vào ô phía trên rồi bấm Lưu.",
+      "missingKeyHint": "<br><small>Bạn đã có key cho {labels} — key này không dùng được cho {label}. Lấy key mới tại <a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">{label}</a>.</small>",
+      "missingKeyError": "❌ Thiếu API key cho {label}. Dán key vào ô phía trên (tab AI) trước khi lưu.{hint}",
+      "missingKeyErrorNoTab": "❌ Thiếu API key cho {label}. Dán key vào ô phía trên trước khi lưu.{hint}",
+      "keyPrefixWarn": "⚠ Key <code>{key}</code> không bắt đầu bằng <code>{prefix}</code> — đây là key của {label} chứ?\nVẫn lưu và thử ping...",
+      "pinging": "Đang kiểm tra cấu hình...",
+      "pingFailed": "❌ Ping thất bại{status}: {err}",
+      "retryBtn": "🔄 Thử lại",
+      "unknownError": "Lỗi không xác định"
+    },
+    "prompt": {
+      "templateLabel": "Prompt template (.md)",
+      "overridden": "Đang bị override",
+      "active": "Đang dùng",
+      "bypassed": "Bỏ qua",
+      "help": "Prompt dùng chung cho tất cả video. Đổi khi bản tóm tắt chưa đúng ý.",
+      "defaultLabel": "Prompt mặc định",
+      "defaultHint": "Áp dụng cho tất cả video. Khi custom prompt trống, prompt này được gửi cho LLM (kèm quy tắc timestamp).",
+      "advancedCustom": "Nâng cao — Custom prompt",
+      "customLabel": "Nội dung custom prompt",
+      "customPlaceholder": "Để trống = dùng prompt mặc định. Khi có nội dung, prompt này thắng và được gửi thẳng cho LLM.",
+      "customHint": "Khi để trống, hệ thống dùng prompt đã chọn ở trên. Khi có nội dung, custom prompt sẽ thay thế hoàn toàn. Quy tắc timestamp vẫn được tự động ghép vào (trừ khi prompt của bạn đã có sẵn).",
+      "defaultCustomPlaceholder": "Để trống để dùng prompt mặc định"
+    }
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Huỷ",
+    "close": "Đóng"
+  },
+  "toast": {
+    "saved": "Đã lưu",
+    "error": "Lỗi",
+    "copied": "Đã sao chép"
+  },
+  "transcript": {
+    "copyOk": "Đã copy!",
+    "copyFail": "Copy thất bại"
+  }
+}

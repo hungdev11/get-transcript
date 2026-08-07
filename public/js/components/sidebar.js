@@ -5,6 +5,7 @@ import { createJobItem } from './jobItem.js';
 import { createPlaylistGroup } from './playlistGroup.js';
 import { mountSettingsModal } from './settingsModal.js';
 import { SAMPLE_VIDEO_URL } from '../constants.js';
+import { t } from '../i18n.mjs';
 
 export function mountSidebar() {
   const form = document.getElementById('input-form');
@@ -30,7 +31,7 @@ export function mountSidebar() {
     e.preventDefault();
     const url = input.value.trim();
     if (!url) return;
-    showOverlay('Đang thêm video...');
+    showOverlay(t('loading.submit'));
     try {
       await api.submitJob(url);
       input.value = '';
@@ -38,11 +39,7 @@ export function mountSidebar() {
       const code = err.code || (err.body && err.body.code);
       if (code === 'JOB_LIMIT_REACHED') {
         const limit = (err.body && err.body.limit) || 150;
-        alert(
-          `Đã đạt giới hạn ${limit} video.\n\n` +
-          'Hãy xóa video cũ để thêm mới.\n' +
-          'Bấm "Xóa tất cả" bên sidebar để xóa hết, hoặc xóa từng video qua biểu tượng 🗑.'
-        );
+        alert(t('errors.jobLimitReached', { limit }));
       } else {
         alert(err.message);
       }
@@ -67,7 +64,7 @@ export function mountSidebar() {
   }
 
   resumeBtn.addEventListener('click', async () => {
-    showOverlay('Đang resume queue...');
+    showOverlay(t('loading.resume'));
     try { await api.resumeAll(); } catch (err) { alert(err.message); }
     finally { hideOverlay(); }
   });
@@ -76,8 +73,8 @@ export function mountSidebar() {
     clearAllBtn.addEventListener('click', async () => {
       const total = store.state.stats?.total ?? 0;
       if (total === 0) return;
-      if (!confirm(`Xóa tất cả ${total} job trong hàng đợi?\n(Các file transcript đã hoàn thành cũng sẽ bị xóa)`)) return;
-      showOverlay(`Đang xóa ${total} job...`);
+      if (!confirm(t('errors.clearAllConfirm', { n: total }))) return;
+      showOverlay(t('loading.clearing', { n: total }));
       try {
         await api.clearAll();
       } catch (err) {
@@ -92,7 +89,7 @@ export function mountSidebar() {
   store.subscribe((state) => {
     if (statsEl) {
       const s = state.stats || {};
-      statsEl.textContent = `Tổng: ${s.total ?? 0} · Xong: ${s.done ?? 0} · Lỗi: ${s.error ?? 0} · Đang chờ: ${s.queued ?? 0}`;
+      statsEl.textContent = t('sidebar.statsLine', { total: s.total ?? 0, done: s.done ?? 0, error: s.error ?? 0, queued: s.queued ?? 0 });
     }
     if (totalBarEl && totalTextEl) {
       const total = state.stats?.total ?? 0;
@@ -144,12 +141,12 @@ export function mountSidebar() {
       onRetry: async (id, btn) => {
         await withButtonLoading(btn, async () => {
           try { await api.retryJob(id); } catch (err) { alert(err.message); }
-        }, { label: 'Đang retry...' });
+        }, { label: t('loading.retry') });
       },
       onReload: async (id, btn) => {
         await withButtonLoading(btn, async () => {
           try { await api.retryJob(id); } catch (err) { alert(err.message); }
-        }, { label: 'Đang tải lại...' });
+        }, { label: t('loading.reload') });
       },
     };
 

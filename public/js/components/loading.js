@@ -11,6 +11,8 @@
 // leave the UI stuck. The original button label is stored in
 // `btn.dataset.origLabel`.
 
+import { t } from '../i18n.mjs';
+
 const GIF_URL = '/loading/cat-loader.gif';
 
 let overlayCount = 0;
@@ -38,7 +40,7 @@ function ensureOverlay() {
 export function showOverlay(label) {
   overlayCount += 1;
   ensureOverlay();
-  overlayLabelEl.textContent = label || 'Đang xử lý...';
+  overlayLabelEl.textContent = label || t('loading.default');
 }
 
 export function hideOverlay() {
@@ -54,7 +56,7 @@ export function hideOverlay() {
 export async function withButtonLoading(btn, asyncFn, opts = {}) {
   if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
   const origLabel = btn.dataset.origLabel;
-  const label = opts.label || 'Đang xử lý...';
+  const label = opts.label || t('loading.default');
   const keepText = Boolean(opts.keepText);
 
   btn.disabled = true;
@@ -69,7 +71,7 @@ export async function withButtonLoading(btn, asyncFn, opts = {}) {
     if (keepText) return;
     if (document.visibilityState === 'hidden') {
       wasHidden = true;
-      btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">Đang xử lý (tab ẩn)...`;
+      btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">${t('loading.hidden')}`;
     } else if (wasHidden) {
       btn.innerHTML = `<img src="${GIF_URL}" class="btn-loader" alt="">${label}`;
     }

@@ -1,5 +1,6 @@
 import { createProgressBar } from './progressBar.js';
 import { formatEta } from '../util/formatEta.mjs';
+import { t } from '../i18n.mjs';
 
 const STATUS_ICON = {
   done: { char: '✓', cls: 'job-item__status-done' },
@@ -8,17 +9,19 @@ const STATUS_ICON = {
   waiting: { char: '⏸', cls: 'job-item__status-blocked' },
   queued: { char: '⋯', cls: 'job-item__status-queued' },
   error: { char: '⚠', cls: 'job-item__status-error' },
-  blocked: { char: '⏸', cls: 'job-item__status-blocked' },
+  blocked: { char: '�', cls: 'job-item__status-blocked' },
 };
 
-const STATUS_LABEL = {
-  queued: 'Đang chờ',
-  expanding: 'Đang mở rộng playlist',
-  waiting: 'Đang chờ',
-  fetching: 'Đang tải transcript',
-  done: 'Hoàn thành',
-  error: 'Lỗi',
-  blocked: 'Bị chặn (đợi 30s)',
+// Status -> i18n key map. Resolved at render-time so a locale change
+// re-translates without rebuilding the component.
+const STATUS_KEY = {
+  queued: 'jobItem.status.queued',
+  expanding: 'jobItem.status.expanding',
+  waiting: 'jobItem.status.waiting',
+  fetching: 'jobItem.status.fetching',
+  done: 'jobItem.status.done',
+  error: 'jobItem.status.error',
+  blocked: 'jobItem.status.blocked',
 };
 
 export function createJobItem(job, { selected, onClick, onDelete, onRetry, onReload }) {
@@ -46,7 +49,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
   const reload = document.createElement('button');
   reload.className = 'job-item__reload';
   reload.textContent = '↻';
-  reload.title = 'Tải lại transcript';
+  reload.title = t('jobItem.reloadTitle');
   // Disable khi đang active (worker sẽ 409 nếu click)
   const isBusy = ['expanding', 'waiting', 'fetching', 'blocked'].includes(job.status);
   reload.disabled = isBusy;
@@ -61,7 +64,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     const retry = document.createElement('button');
     retry.className = 'job-item__retry';
     retry.textContent = '↻';
-    retry.title = 'Retry';
+    retry.title = t('jobItem.retryTitle');
     retry.addEventListener('click', (e) => {
       e.stopPropagation();
       onRetry(job.id, retry);
@@ -72,7 +75,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
   const del = document.createElement('button');
   del.className = 'job-item__delete';
   del.textContent = '×';
-  del.title = 'Xóa khỏi hàng đợi';
+  del.title = t('jobItem.deleteTitle');
   del.addEventListener('click', (e) => {
     e.stopPropagation();
     onDelete(job.id, del);
@@ -104,7 +107,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
   if (showProgress) {
     const meta = document.createElement('div');
     meta.className = 'job-item__progress';
-    const step = job.step || STATUS_LABEL[job.status] || job.status;
+    const step = job.step || (STATUS_KEY[job.status] ? t(STATUS_KEY[job.status]) : job.status);
     const text = document.createElement('span');
     text.className = 'job-item__progress-text';
     // The step text already includes percentage + ETA (e.g. "Đang tải
@@ -125,8 +128,8 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
       const spinner = document.createElement('img');
       spinner.className = 'job-item__spinner';
       spinner.src = '/loading/cat-loader.gif';
-      spinner.alt = 'Đang xử lý';
-      spinner.setAttribute('aria-label', 'Đang xử lý');
+      spinner.alt = t('jobItem.spinnerAlt');
+      spinner.setAttribute('aria-label', t('jobItem.spinnerAlt'));
       meta.appendChild(spinner);
     }
     li.appendChild(createProgressBar(job.progress || 0));
@@ -134,13 +137,13 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     const meta = document.createElement('div');
     meta.className = 'job-item__progress';
     if (job.status === 'error' && job.error) {
-      meta.textContent = `Lỗi: ${truncate(job.error, 80)}`;
+      meta.textContent = `${t('jobItem.errorPrefix')}${truncate(job.error, 80)}`;
       meta.title = job.error;
     } else if (job.status === 'blocked') {
-      const waited = job.error && job.error.includes('đợi 30s') ? ' (đợi ~30s)' : '';
-      meta.textContent = `${STATUS_LABEL[job.status] || job.status}${waited}`;
+      const waited = job.error && job.error.includes('đợi 30s') ? t('jobItem.blockedWaitSuffix') : '';
+      meta.textContent = `${STATUS_KEY[job.status] ? t(STATUS_KEY[job.status]) : job.status}${waited}`;
     } else {
-      meta.textContent = STATUS_LABEL[job.status] || job.status;
+      meta.textContent = STATUS_KEY[job.status] ? t(STATUS_KEY[job.status]) : job.status;
     }
     li.appendChild(meta);
   }
