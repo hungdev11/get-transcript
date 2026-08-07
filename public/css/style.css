@@ -859,11 +859,27 @@ body {
   padding: 16px 20px;
   border-radius: 4px;
   border: 1px solid var(--border);
-  /* No max-height or overflow-y here — .detail parent already scrolls the
-     whole panel. Earlier this rule clamped summaries at viewport-240px,
-     which silently hid any content past that point and forced a second
-     scrollbar inside the summary box. Long summaries now use the panel's
-     single scroll, so nothing gets cut off. */
+  /* Fixed-height scrollable summary box. Earlier (commit 3a354d2) this rule
+     had max-height + overflow-y:auto, but the parent .detail panel also had
+     overflow-y:auto — that nested a scrollbar inside the summary box and
+     capped content at viewport-240px while the parent scrolled the rest of
+     the panel below it (so the summary was effectively invisible past its
+     own bottom edge). We now keep .detail's panel-level overflow but bound
+     the markdown box itself so:
+       - The summary always has a visible boundary (border + bg = clear
+         affordance that "this is a scrollable area").
+       - Long summaries scroll INSIDE the box instead of dragging the
+         whole panel — the user keeps the tabs/header/title pinned in
+         place while reading.
+       - Short summaries still expand to fit their content (no awkward
+         empty space inside a half-empty 60vh box) because max-height is
+         a ceiling, not a floor.
+     The calc accounts for the ~320px of chrome above the markdown (panel
+     padding + title row + player iframe + tabs row + summary tab badge).
+     At smaller viewports this still leaves the box legible; at larger
+     ones it caps at a comfortable read-line length. */
+  max-height: calc(100vh - 320px);
+  overflow-y: auto;
 }
 .detail__markdown h1, .detail__markdown h2, .detail__markdown h3,
 .detail__markdown h4, .detail__markdown h5, .detail__markdown h6 {
