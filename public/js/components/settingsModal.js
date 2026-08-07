@@ -132,15 +132,15 @@ function buildModal(modal) {
     const tabBar = document.createElement('div');
     tabBar.className = 'settings-tabs';
     tabBar.setAttribute('role', 'tablist');
-    for (const t of TABS) {
+    for (const tabSpec of TABS) {
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'settings-tab';
-      tab.dataset.tabId = t.id;
+      tab.dataset.tabId = tabSpec.id;
       tab.setAttribute('role', 'tab');
-      tab.textContent = t(TAB_KEYS[t.id]);
-      if (t.id === activeTab) tab.classList.add('settings-tab--active');
-      tab.addEventListener('click', () => switchTab(t.id));
+      tab.textContent = t(TAB_KEYS[tabSpec.id]);
+      if (tabSpec.id === activeTab) tab.classList.add('settings-tab--active');
+      tab.addEventListener('click', () => switchTab(tabSpec.id));
       tabBar.appendChild(tab);
     }
     shell.appendChild(tabBar);
@@ -202,8 +202,8 @@ function buildModal(modal) {
     if (!TABS.some((t) => t.id === tabId)) return;
     activeTab = tabId;
     // Update tab bar visuals.
-    for (const tab of modal.querySelectorAll('.settings-tab')) {
-      tab.classList.toggle('settings-tab--active', tab.dataset.tabId === tabId);
+    for (const btn of modal.querySelectorAll('.settings-tab')) {
+      btn.classList.toggle('settings-tab--active', btn.dataset.tabId === tabId);
     }
     await ensureTabReady(tabId);
   }
