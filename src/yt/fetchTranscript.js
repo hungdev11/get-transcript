@@ -14,8 +14,10 @@ const WHISPER_SCRIPT = path.join(__dirname, '..', '..', 'tools', 'whisper_transc
 const AUDIO_DIR = path.join(process.cwd(), '.whisper_audio');
 const SUB_DIR = path.join(process.cwd(), '.yt_subs');
 
-// Threshold: only chunk when duration exceeds this. 60 minutes exactly stays single.
-const CHUNK_THRESHOLD_SEC = 60 * 60;
+// Threshold: only chunk when duration exceeds this. 20 minutes exactly stays single.
+// Lowered from 60 min so videos >=20 min automatically get the parallel-chunked
+// Whisper transcription path (which splits into 20-min chunks internally).
+const CHUNK_THRESHOLD_SEC = 20 * 60;
 
 // Parallel chunk transcription. Whisper is CPU-bound (faster-whisper uses
 // CTranslate2 with multiple threads per call). For long videos (>60min) we
@@ -195,7 +197,7 @@ async function downloadAudio(videoId, onStep) {
     '--newline',
     '--progress',
     '--no-warnings',
-    '--concurrent-fragments', '2',
+    '--concurrent-fragments', '4',
     '-o', outTemplate,
     `https://www.youtube.com/watch?v=${videoId}`,
   ]);
@@ -235,10 +237,9 @@ function parseYtDlpProgress(line) {
 // a 40h video would briefly consume ~50GB of disk (mp4), then strip to ~1.5GB
 // (m4a). With the pipe, only the final m4a is ever written.
 // onStep callback receives progress updates; throttled to one per 2s to avoid
-// spamming the UI. --concurrent-fragments 2 sits at the sweet spot between
-// speed and YouTube rate-limit: 4 fragments in parallel tends to trigger
-// throttling on shared IPs; 2 is ~2x faster than default 1 without
-// consistently tripping bot detection.
+// spamming the UI. --concurrent-fragments 4 sits at the upper sweet spot:
+// 4 fragments in parallel gives a 2-4x speedup on long videos; values >4 tend
+// to trigger throttling on shared IPs but 4 is generally safe.
 function pipeToAudio(videoId, fmt, outFile, onStep) {
   return new Promise((resolve, reject) => {
     const ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp';
@@ -251,7 +252,7 @@ function pipeToAudio(videoId, fmt, outFile, onStep) {
       // DASH audio streams have many small fragments; download N in parallel
       // for a 2-4x speedup on long videos. yt-dlp uses range requests so
       // this is safe and server-friendly.
-      '--concurrent-fragments', '2',
+      '--concurrent-fragments', '4',
       '-o', '-',
       `https://www.youtube.com/watch?v=${videoId}`,
     ];

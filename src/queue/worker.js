@@ -34,8 +34,12 @@ class Worker {
     this.tickIntervalMs = deps.tickIntervalMs || 5000;
     this._tickHandle = null;
 
+    // Bounded parallel job pool. Default 1 = current single-job behavior;
+    // users opt into parallelism via MAX_PARALLEL_JOBS env var.
+    this.maxParallelJobs = Math.max(1, Math.floor(Number(deps.maxParallelJobs) || 1));
+    this.activeJobs = new Set(); // job IDs currently being processed (parallel pool)
+
     this.paused = false;
-    this.busy = false;
     this.ticker = null;
   }
 
@@ -60,8 +64,22 @@ class Worker {
   }
 
   async _tick() {
-    if (this.paused || this.busy) return;
-    await this.processNext();
+    if (this.paused) return;
+    // Pull one job per free slot. Slots = maxParallelJobs - active count.
+    while (this.activeJobs.size < this.maxParallelJobs) {
+      const job = this.store.list().find(j => (j.status === 'queued' || j.status === 'blocked') && j.selected !== false);
+      if (!job) return;
+      if (this.activeJobs.has(job.id)) return;
+      this.activeJobs.add(job.id);
+      // Fire-and-forget: _processJob manages its own state.
+      this._processJob(job)
+        .catch((err) => {
+          console.error('Worker _tick unexpected error:', err);
+        })
+        .finally(() => {
+          this.activeJobs.delete(job.id);
+        });
+    }
   }
 
   _clearTick() {
@@ -92,16 +110,19 @@ class Worker {
   }
 
   async processNext() {
-    if (this.paused || this.busy) return null;
+    if (this.paused) return null;
+    // Refuse to start a new job if the pool is full OR this job is already in flight.
+    if (this.activeJobs.size >= this.maxParallelJobs) return null;
     const job = this.store.list().find(j => (j.status === 'queued' || j.status === 'blocked') && j.selected !== false);
     if (!job) return null;
-    this.busy = true;
+    if (this.activeJobs.has(job.id)) return null;
+    this.activeJobs.add(job.id);
     try {
       await this._processJob(job);
     } catch (err) {
       console.error('Worker processNext unexpected error:', err);
     } finally {
-      this.busy = false;
+      this.activeJobs.delete(job.id);
     }
     return job;
   }

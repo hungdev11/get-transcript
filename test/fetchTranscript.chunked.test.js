@@ -151,8 +151,10 @@ describe('fetchTranscript chunked path', () => {
     expect(formatMmSs(5400)).toBe('1:30:00');
   });
 
-  test('CHUNK_THRESHOLD_SEC is 3600 (60 min)', () => {
-    expect(CHUNK_THRESHOLD_SEC).toBe(3600);
+  test('CHUNK_THRESHOLD_SEC is 1200 (20 min) — lowered from 60 min for Task 6 perf', () => {
+    // Updated for Task 6: threshold dropped 60 min -> 20 min so videos >=20 min
+    // automatically get the parallel-chunked Whisper path.
+    expect(CHUNK_THRESHOLD_SEC).toBe(20 * 60);
   });
 
   test('90-min video → 5 whisper calls, one per chunk, segments keep absolute timestamps', async () => {
@@ -189,8 +191,10 @@ describe('fetchTranscript chunked path', () => {
     expect(steps.some((s) => (typeof s === 'string' ? s : s.step).includes('chunk 5/5 · 100%'))).toBe(true);
   });
 
-  test('60-min exact video stays single-transcribe (threshold is strict >)', async () => {
-    require('child_process').execFile.ffprobeDuration = 3600;
+  test('threshold-exact video stays single-transcribe (threshold is strict >)', async () => {
+    // Updated for Task 6: threshold is now 20 min (1200s). A 20-min exact video
+    // must stay single-transcribe (the threshold is strict `>`).
+    require('child_process').execFile.ffprobeDuration = 1200;
 
     const result = await fetchTranscript('abc', ['vi'], () => {});
 
@@ -212,7 +216,9 @@ describe('fetchTranscript chunked path', () => {
     expect(result.segments).toHaveLength(1);
   });
 
-  test('20-min video (≤60min) → single transcribe, no chunking', async () => {
+  test('20-min video (= threshold) → single transcribe, no chunking', async () => {
+    // Updated for Task 6: threshold is 20 min. A 20-min exact video hits the
+    // threshold boundary and stays single-transcribe (strict `>`).
     require('child_process').execFile.ffprobeDuration = 20 * 60;
 
     const result = await fetchTranscript('abc', ['vi'], () => {});

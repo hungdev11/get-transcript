@@ -30,12 +30,18 @@ async function main() {
   console.log(`  Summaries: ${summaryInit.indexed} indexed, ${summaryInit.skipped} skipped`);
   const bus = new SseBus();
 
+  // Bounded parallel job pool. Default 1 = current single-job behavior; users
+  // opt into parallelism (recommended 2) via MAX_PARALLEL_JOBS env var.
+  const MAX_PARALLEL_JOBS = Number(process.env.MAX_PARALLEL_JOBS) || 1;
+  console.log(`  MAX_PARALLEL_JOBS: ${MAX_PARALLEL_JOBS}`);
+
   const worker = new Worker(store, bus, {
     expand,
     fetchTranscript,
     writeFile: (p, c) => require('fs').promises.writeFile(p, c, 'utf8'),
     transcriptsDir: TRANSCRIPTS_DIR,
     getStats: () => computeStats(store),
+    maxParallelJobs: MAX_PARALLEL_JOBS,
   });
 
   // 2. Express
