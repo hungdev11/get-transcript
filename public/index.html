@@ -21,6 +21,21 @@
       } catch (err) { /* localStorage disabled — continue */ }
     })();
   </script>
+  <script>
+    // Set initial theme before paint to avoid flash. Mirrors public/js/theme.mjs
+    // logic so the DOM is already correct before main.js loads.
+    (function () {
+      try {
+        var pref = localStorage.getItem('app.theme');
+        if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'system';
+        var effective = pref;
+        if (pref === 'system' && window.matchMedia) {
+          effective = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', effective);
+      } catch (err) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="header">
@@ -29,6 +44,10 @@
       <a class="header__faq" href="/faq" target="_blank" rel="noopener noreferrer" title="Câu hỏi thường gặp">❓ FAQ</a>
     </div>
     <div class="header__stats" id="stats"></div>
+    <button class="header__theme-btn" id="theme-toggle-btn" type="button"
+            title="Đổi giao diện (Sáng / Tối / Hệ thống)">
+      <span class="theme-btn__icon">🖥</span>
+    </button>
   </header>
 
   <main class="layout">
