@@ -781,7 +781,7 @@ function renderJobBlocked(root, fullJob) {
   wrap.className = 'detail__blocked';
   const msg = document.createElement('div');
   msg.className = 'detail__meta';
-  msg.textContent = '� ' + (fullJob.error || t('detail.blocked.default'));
+  msg.textContent = '⏸ ' + (fullJob.error || t('detail.blocked.default'));
   wrap.appendChild(msg);
 
   const retry = document.createElement('button');

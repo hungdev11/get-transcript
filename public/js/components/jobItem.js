@@ -9,7 +9,7 @@ const STATUS_ICON = {
   waiting: { char: '⏸', cls: 'job-item__status-blocked' },
   queued: { char: '⋯', cls: 'job-item__status-queued' },
   error: { char: '⚠', cls: 'job-item__status-error' },
-  blocked: { char: '�', cls: 'job-item__status-blocked' },
+  blocked: { char: '⏸', cls: 'job-item__status-blocked' },
 };
 
 // Status -> i18n key map. Resolved at render-time so a locale change
@@ -114,6 +114,10 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
     // audio... 50.0% (2068.5 MB) — còn khoảng 02:30"). Don't append another
     // percentage — that produced "50.0% ... 50.0%" on long videos.
     // Append ETA only when it's NOT already in the step text.
+    // Worker step text — server-emitted Vietnamese. These are NOT translated
+    // client-side because the server pipeline is currently vi-only. When the
+    // server gains multi-language step output, replace these with API-emitted
+    // i18n keys.
     const stepHasEta = /còn khoảng|phút còn lại|giây còn lại|Đang ước lượng/i.test(step);
     const etaSuffix = !stepHasEta && job.etaSeconds !== undefined
       ? ` · ${formatEta(job.etaSeconds)}`
@@ -140,6 +144,7 @@ export function createJobItem(job, { selected, onClick, onDelete, onRetry, onRel
       meta.textContent = `${t('jobItem.errorPrefix')}${truncate(job.error, 80)}`;
       meta.title = job.error;
     } else if (job.status === 'blocked') {
+      // Server-emitted substring "đợi 30s" — see WORKER_STEP_PATTERNS note above.
       const waited = job.error && job.error.includes('đợi 30s') ? t('jobItem.blockedWaitSuffix') : '';
       meta.textContent = `${STATUS_KEY[job.status] ? t(STATUS_KEY[job.status]) : job.status}${waited}`;
     } else {

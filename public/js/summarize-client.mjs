@@ -415,7 +415,13 @@ const QA_SYSTEM_PROMPT = `Bạn là trợ lý trả lời câu hỏi về nội 
 Trước khi trả lời, đánh giá câu hỏi có liên quan nội dung video không. Nếu không, trả lời đúng câu: "Câu hỏi này không liên quan đến nội dung video." Không giải thích thêm.
 Nếu có liên quan, trả lời ngắn gọn dựa trên tóm tắt và đoạn transcript được cung cấp.`;
 
-const REFUSAL_TEXT = 'Câu hỏi này không liên quan đến nội dung video.';
+// Refusal marker — LLM's canonical refusal phrase in the user's language.
+// Must match `qa.refusalMarker` in public/js/locales/<locale>.json. We
+// hard-code it here (instead of importing the locale file) because:
+//   1. summarize-client.mjs runs in the browser before i18n.mjs has loaded
+//   2. The LLM only produces refusals in one language per session
+// Display fallback uses t('qa.refusal') from i18n.mjs.
+const REFUSAL_TEXT = 'tôi không thể trả lời';
 
 function isRefusal(answer) {
   return typeof answer === 'string' && answer.trim().startsWith(REFUSAL_TEXT);
