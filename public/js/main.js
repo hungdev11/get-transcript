@@ -4,16 +4,13 @@ import { mountSidebar } from './components/sidebar.js';
 import { mountDetail } from './components/detail.js';
 import { mountOnboardingChecklist } from './components/onboardingChecklist.js';
 import { initTheme, cyclePreference, getPreference } from './theme.mjs';
-import { initI18n, applyTranslations, onLocaleChange } from './i18n.mjs';
+import { initI18n, applyTranslations, onLocaleChange, setLocale, getLocale } from './i18n.mjs';
 
 async function main() {
   // 0. Init i18n first so initial DOM textContent is translated before
   // components render their own static text.
   await initI18n();
   applyTranslations();
-
-  // Re-apply when locale changes (locale switcher wired in Task 3).
-  onLocaleChange(() => applyTranslations());
 
   // 1. Load initial data
   try {
@@ -78,6 +75,29 @@ async function main() {
     });
     document.addEventListener('themechange', updateIcon);
   }
+
+  // 5. Wire locale switcher button. Cycle vi ↔ en. setLocale() fires
+  //    `localechange`; onLocaleChange() re-applies translations and updates
+  //    the button label.
+  const localeBtn = document.getElementById('locale-toggle-btn');
+  const updateLocaleBtn = () => {
+    if (!localeBtn) return;
+    const label = localeBtn.querySelector('.locale-btn__label');
+    if (label) label.textContent = getLocale().toUpperCase();
+  };
+  if (localeBtn) {
+    localeBtn.addEventListener('click', async () => {
+      const next = getLocale() === 'vi' ? 'en' : 'vi';
+      await setLocale(next);
+      // setLocale() already emits localechange which calls applyTranslations
+      // and updateLocaleBtn via the onLocaleChange subscription below.
+    });
+  }
+  onLocaleChange(() => {
+    applyTranslations();
+    updateLocaleBtn();
+  });
+  updateLocaleBtn();
 }
 
 main();

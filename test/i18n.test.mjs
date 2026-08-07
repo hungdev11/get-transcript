@@ -148,4 +148,65 @@ describe('i18n.mjs', () => {
     applyTranslations(document.documentElement);
     expect(document.documentElement.lang).toBe('vi');
   });
+
+  describe('English locale (Task 3)', () => {
+    test('en.json has every key from vi.json', async () => {
+      const { readFileSync } = await import('fs');
+      const vi = JSON.parse(readFileSync('public/js/locales/vi.json', 'utf8'));
+      const en = JSON.parse(readFileSync('public/js/locales/en.json', 'utf8'));
+      const missing = [];
+      function walk(a, b, path = '') {
+        for (const k of Object.keys(a)) {
+          const p = path ? `${path}.${k}` : k;
+          if (!(k in b)) { missing.push(p); continue; }
+          if (typeof a[k] === 'object' && a[k] !== null) {
+            if (typeof b[k] !== 'object' || b[k] === null) { missing.push(p); continue; }
+            walk(a[k], b[k], p);
+          } else {
+            // Leaf must be a string in en (matches vi structure).
+            if (typeof b[k] !== 'string') missing.push(p);
+          }
+        }
+      }
+      walk(vi, en);
+      expect(missing).toEqual([]);
+    });
+
+    test('en.json parses as valid JSON', async () => {
+      const { readFileSync } = await import('fs');
+      expect(() => JSON.parse(readFileSync('public/js/locales/en.json', 'utf8'))).not.toThrow();
+    });
+
+    test('setLocale("en") loads English and t() returns English text', async () => {
+      // Override fetch to also serve en.json for this test.
+      global.fetch = async (url) => {
+        if (typeof url === 'string' && url.includes('/js/locales/en.json')) {
+          const { readFileSync } = await import('fs');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => JSON.parse(readFileSync('public/js/locales/en.json', 'utf8')),
+          };
+        }
+        if (typeof url === 'string' && url.includes('/js/locales/vi.json')) {
+          return { ok: true, status: 200, json: async () => fakeMessages };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      };
+      jest.resetModules();
+      const { setLocale, getLocale, t, applyTranslations } = await import('../public/js/i18n.mjs');
+      await setLocale('en');
+      expect(getLocale()).toBe('en');
+      expect(document.documentElement.lang).toBe('en');
+      // Sidebar stats line in English uses "Total"
+      const out = t('sidebar.statsLine', { total: 0, done: 0, error: 0, queued: 0 });
+      expect(out).toContain('Total');
+      // Verify English phrasing for a few more keys.
+      expect(t('app.poweredBy')).toBe('Powered By Claude');
+      expect(t('detail.tab.original')).toBeTruthy();
+      expect(t('detail.tab.summary')).toBeTruthy();
+      // Should NOT contain Vietnamese diacritics (smoke check)
+      expect(t('errors.clearAllConfirm', { n: 5 })).not.toMatch(/[ăâđêôơưĂÂĐÊÔƠƯ]/);
+    });
+  });
 });

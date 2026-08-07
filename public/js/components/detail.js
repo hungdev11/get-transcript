@@ -9,7 +9,7 @@ import { renderMarkdown } from './markdown.js';
 import { SAMPLE_VIDEO_URL, SAMPLE_VIDEO_LABEL } from '../constants.js';
 import { formatEta } from '../util/formatEta.mjs';
 import { withButtonLoading } from './loading.js';
-import { t } from '../i18n.mjs';
+import { t, onLocaleChange } from '../i18n.mjs';
 
 // Tab labels are resolved at render-time so a locale change picks up the new
 // translation without a hard refresh.
@@ -146,6 +146,19 @@ export function mountDetail() {
   // summarize) the chosen prompt reflect the new config.
   const onPromptConfigChanged = () => onSubscribe(store.state);
   window.addEventListener('prompt-config-changed', onPromptConfigChanged);
+
+  // Re-render on locale change so every t() in this panel (tabs, copy
+  // button, hero state, summary status, error/empty blocks, etc.) picks up
+  // the new translation. Reset lastRenderKey to force the full DOM rebuild —
+  // otherwise the no-op hash short-circuit at the top of renderState skips
+  // the rebuild and only the `summarizing` bannerEl textContent would refresh
+  // (it's the one piece already pre-rendered outside the renderKey).
+  const onLocaleChanged = () => {
+    lastRenderKey = '';
+    bannerEl.innerHTML = t('detail.summarizing');
+    onSubscribe(store.state);
+  };
+  const unsubLocale = onLocaleChange(onLocaleChanged);
 
   async function renderState(state) {
     const job = state.selectedId ? state.jobs.get(state.selectedId) : null;
@@ -598,6 +611,7 @@ export function mountDetail() {
     teardown() {
       unsub();
       window.removeEventListener('prompt-config-changed', onPromptConfigChanged);
+      if (typeof unsubLocale === 'function') unsubLocale();
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (bannerEl.parentNode) bannerEl.parentNode.removeChild(bannerEl);
     },

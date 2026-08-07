@@ -1,0 +1,271 @@
+{
+  "app": {
+    "title": "YouTube Transcript",
+    "poweredBy": "Powered By Claude"
+  },
+  "header": {
+    "faqTitle": "Frequently Asked Questions",
+    "themeTitle": "Switch theme (Light / Dark / System)"
+  },
+  "sidebar": {
+    "statsLine": "Total: {total} · Done: {done} · Errors: {error} · Queued: {queued}",
+    "totalProgressLabel": "Total progress",
+    "inputPlaceholder": "Paste a YouTube link (video or playlist)...",
+    "submitBtn": "Add",
+    "sampleBtn": "📺 Try a sample video",
+    "sampleBtnTitle": "Quick try with a sample video",
+    "clearAll": "🗑 Clear all",
+    "clearAllTitle": "Clear all jobs in queue",
+    "settingsBtn": "⚙ Settings",
+    "settingsTitle": "Configure AI & prompt",
+    "blockBannerText": "⚠ YouTube is blocking this IP. Wait then click [Resume].",
+    "resumeBtn": "Resume",
+    "resizeTitle": "Drag to resize"
+  },
+  "detail": {
+    "emptySelect": "← Select a video to view its transcript",
+    "emptyHero": {
+      "icon": "📺",
+      "title": "Summarize YouTube with AI",
+      "feature1": "Auto AI summaries",
+      "feature2": "Click [mm:ss] to jump to that part of the video",
+      "feature3": "Q&A about the video content",
+      "sampleBtn": "▶ Try a sample video",
+      "hint": "Or paste any YouTube link into the box on the left"
+    },
+    "tab": {
+      "original": "Transcript",
+      "summary": "Summary"
+    },
+    "copyLink": "📋 Copy link",
+    "copyLinkTitle": "Copy YouTube link",
+    "copied": "✓ Copied",
+    "copyError": "✗ Error",
+    "processing": "<img class=\"detail__processing-loader\" src=\"/loading/cat-loader.gif\" alt=\"\"> Processing...",
+    "summarizing": "<img class=\"detail__banner-loader\" src=\"/loading/cat-loader.gif\" alt=\"\"> Summarizing this video... (you can switch tabs, the summary will appear when ready)",
+    "metaFallback": "Status: {status} · {pct}%{playlist}",
+    "summary": {
+      "promptLabel": "Prompt: <strong>{name}</strong>",
+      "promptLabelCustom": "(custom from prompt modal)",
+      "editLink": " · <a href=\"#\" class=\"detail__prompt-edit\">change in Prompt settings</a>",
+      "doSummarize": "✨ Summarize",
+      "resummarize": "↻ Re-summarize",
+      "preview": "Preview",
+      "downloadMd": "⬇ .md",
+      "tooShortWarn": "⚠ Transcript too short ({chars} chars, ~{words} words) — no summary needed.",
+      "noTimestampWarn": "⚠ This summary has no timestamps. Click \"↻ Re-summarize\" to regenerate.",
+      "meta": "Model: {model} · Prompt: {prompt} · {when}",
+      "noSummaryYet": "No summary yet. Click \"✨ Summarize\" to generate one."
+    },
+    "progress": {
+      "step": "Processing...",
+      "spinnerAlt": "Processing",
+      "partialEmpty": "Waiting for data...",
+      "phase": {
+        "audio": "Download audio",
+        "transcribe": "Transcribe",
+        "save": "Save file"
+      }
+    },
+    "original": {
+      "copy": "Copy",
+      "preview": "Preview",
+      "downloadTxt": "⬇ .txt",
+      "empty": "(empty)"
+    },
+    "error": {
+      "head": "❌ Error: {msg}",
+      "headUnknown": "unknown",
+      "retryBtn": "🔁 Retry this job",
+      "rawFallback": "(no detail)",
+      "causePrefix": "🔍 ",
+      "advicePrefix": "💡 ",
+      "retryErrorPrefix": "⚠ "
+    },
+    "blocked": {
+      "default": "YouTube is blocking this IP, wait ~30s...",
+      "resumeBtn": "▶ Resume queue now",
+      "resumeLabel": "Resuming..."
+    },
+    "playlistRoot": {
+      "info": "Playlist of {total} videos · {done} completed. Select a video in the sidebar to view its transcript.",
+      "downloadZip": "⤓ Download whole playlist (ZIP)"
+    }
+  },
+  "explainError": {
+    "noCaptions": {
+      "cause": "Whisper could not transcribe this video's audio.",
+      "advice": "The video may have no clear audio (pure music, slideshow) or be too short. Try another video from the same channel."
+    },
+    "forbidden": {
+      "cause": "YouTube blocked the server IP (403).",
+      "advice": "Wait 30s then click \"🔁 Retry\", or switch networks / use a VPN if it keeps failing."
+    },
+    "rateLimit": {
+      "cause": "YouTube rate-limit (429).",
+      "advice": "Wait 30s then click \"🔁 Retry\"."
+    },
+    "private": {
+      "cause": "The video is private.",
+      "advice": "The job will be removed automatically; private videos cannot be summarized."
+    },
+    "botCheck": {
+      "cause": "YouTube suspects this IP is a bot.",
+      "advice": "Switch networks / use a VPN, or paste a different video link."
+    },
+    "badUrl": {
+      "cause": "The URL is invalid or the video has been deleted.",
+      "advice": "Double-check the YouTube link — open it in a new tab to confirm it still plays."
+    },
+    "network": {
+      "cause": "Lost network connection to YouTube.",
+      "advice": "Check your network then click \"🔁 Retry\"."
+    }
+  },
+  "loading": {
+    "submit": "Adding video...",
+    "resume": "Resuming queue...",
+    "clearing": "Clearing {n} jobs...",
+    "retry": "Retrying...",
+    "reload": "Reloading...",
+    "summarize": "Summarizing...",
+    "summarizeHidden": "Summarizing (tab hidden)...",
+    "requeuing": "Re-queueing...",
+    "default": "Processing...",
+    "hidden": "Processing (tab hidden)..."
+  },
+  "errors": {
+    "jobLimitReached": "You've hit the {limit}-video limit.\n\nDelete old videos to add new ones.\nClick \"Clear all\" in the sidebar to wipe everything, or remove individual videos via the 🗑 icon.",
+    "clearAllConfirm": "Clear all {n} jobs in the queue?\n(Completed transcript files will also be deleted)",
+    "noApiKeyShort": "You don't have an API key for the AI summarizer yet.\n\nStep 1: Grab a free key here:\n{url}\n\nStep 2: Open Settings and paste the key.\n\nOpen Settings now?",
+    "noApiKeyOpenSettings": "No API key for the AI summarizer. Open Settings to add one now?",
+    "providerBlocked": "The provider is blocking this IP. Switch networks or use a VPN.",
+    "keyRejected": "The provider rejected your API key:\n\n{msg}\n\nOpen Settings to paste a different key?",
+    "summarizeFailed": "Summarize failed: {msg}",
+    "promptNotFound": "Prompt not found: {name}",
+    "needSummaryFirst": "You need to summarize the video before asking questions.",
+    "noApiKeyShortAsk": "No API key yet. Open Settings to add one.",
+    "askFailed": "Ask failed: {msg}",
+    "suggestionsFailed": "Couldn't generate suggestions: {msg}",
+    "suggestionsLoading": "Generating suggestions..."
+  },
+  "qa": {
+    "suggestionsLabel": "💡 Suggested questions:",
+    "regenBtn": "↻ Suggest other questions",
+    "askPlaceholder": "Ask more about this video... (Enter to send, Shift+Enter for newline)",
+    "askSubmit": "Ask",
+    "askLoading": "Asking...",
+    "empty": "No questions yet. Ask the AI about the video content below.",
+    "userHead": "❓ You",
+    "refusedTag": "🚫 Off-topic",
+    "refusal": "I can't answer this question based on the video content.",
+    "refusalMarker": "i can't answer"
+  },
+  "jobItem": {
+    "status": {
+      "queued": "Queued",
+      "expanding": "Expanding playlist",
+      "waiting": "Waiting",
+      "fetching": "Fetching transcript",
+      "done": "Done",
+      "error": "Error",
+      "blocked": "Blocked (wait 30s)"
+    },
+    "reloadTitle": "Reload transcript",
+    "retryTitle": "Retry",
+    "deleteTitle": "Remove from queue",
+    "spinnerAlt": "Processing",
+    "errorPrefix": "Error: ",
+    "blockedWaitSuffix": " (wait ~30s)",
+    "retryErrorPrefix": "⚠ ",
+    "genericError": "error"
+  },
+  "playlistGroup": {
+    "toggleTitle": "Collapse / expand",
+    "deleteTitle": "Delete whole playlist",
+    "zipTitle": "Download whole playlist (zip)",
+    "deleteConfirm": "Delete playlist \"{name}\"?\n(All {n} videos and transcript files will be removed)",
+    "deletingLabel": "Deleting {n} videos..."
+  },
+  "settings": {
+    "title": "⚙ Settings",
+    "close": "×",
+    "tabAi": "🤖 AI",
+    "tabPrompt": "📝 Prompt",
+    "save": "💾 Save & verify",
+    "savedPrompt": "Prompt settings saved",
+    "savedOk": "Settings OK (~{ms}ms)",
+    "cancel": "Cancel",
+    "ai": {
+      "summaryBadge": "AI summary",
+      "hasKey": "Key set",
+      "noKey": "No key yet",
+      "keySaved": "Saved",
+      "help": "Pick an AI provider and paste your API key. The key is only stored in your browser (localStorage) — never sent to the server.",
+      "provider": "Provider",
+      "apiKeyLabel": "API key ({label})",
+      "apiKeyPlaceholder": "•••••• (saved — leave blank to keep it)",
+      "clearKey": "🗑 Clear saved key",
+      "clearKeyTitle": "Clear saved key for {label}",
+      "getKeyPrompt": "No key yet?",
+      "getKeyLink": "Grab a free API key at {label} →",
+      "model": "Model",
+      "modelRefresh": "🔄 Refresh",
+      "modelRefreshTitle": "Reload model list from the API",
+      "modelStatusCached": "Models ({n} cached)",
+      "modelStatusDefault": "Models ({n} default)",
+      "modelStatusDefaultNoKey": "Models ({n} default — paste an API key to load the full list)",
+      "modelStatusDefaultFetchFailed": "Models ({n} default — couldn't fetch)",
+      "modelStatusFetched": "Models ({n} from API)",
+      "modelStatusLoading": "Loading models...",
+      "modelStatusFetchError": "Fetch error: {err} — falling back to {n} defaults",
+      "customOption": "Other (enter manually)...",
+      "customLabel": "Custom model name",
+      "customHint": "Enter the exact model id your provider supports.",
+      "advancedBaseUrl": "Advanced — Base URL",
+      "useCustomBaseUrl": "Use custom Base URL (proxy / OpenAI-compatible gateway)",
+      "baseUrlLabel": "Base URL",
+      "baseUrlDefaultHint": "{label}'s default is <code>{url}</code>. Only change this when using a proxy or compatible gateway.",
+      "baseUrlOpenAIHint": "Use for OpenAI-compatible gateways (OpenRouter, Azure, Ollama...). Leave blank for the provider default.",
+      "keyRemoved": "Key removed",
+      "switchNoKeyHint": " (you already have a key for {labels} — it can't be shared)",
+      "switchNoKeyWarn": "⚠ {label} has no API key{hint}. Paste a key in the field above then click Save.",
+      "missingKeyHint": "<br><small>You already have a key for {labels} — it can't be used for {label}. Grab a new key at <a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">{label}</a>.</small>",
+      "missingKeyError": "❌ Missing API key for {label}. Paste one in the field above (AI tab) before saving.{hint}",
+      "missingKeyErrorNoTab": "❌ Missing API key for {label}. Paste one in the field above before saving.{hint}",
+      "keyPrefixWarn": "⚠ Key <code>{key}</code> doesn't start with <code>{prefix}</code> — is this a {label} key?\nSaving and pinging anyway...",
+      "pinging": "Verifying settings...",
+      "pingFailed": "❌ Ping failed{status}: {err}",
+      "retryBtn": "🔄 Retry",
+      "unknownError": "Unknown error"
+    },
+    "prompt": {
+      "templateLabel": "Prompt template (.md)",
+      "overridden": "Overridden",
+      "active": "Active",
+      "bypassed": "Bypassed",
+      "help": "The prompt is shared across all videos. Change it when the summary isn't quite right.",
+      "defaultLabel": "Default prompt",
+      "defaultHint": "Applies to every video. When the custom prompt is empty, this is sent to the LLM (with the timestamp rules prepended).",
+      "advancedCustom": "Advanced — Custom prompt",
+      "customLabel": "Custom prompt content",
+      "customPlaceholder": "Leave blank = use default prompt. When filled, this prompt wins and is sent straight to the LLM.",
+      "customHint": "When blank, the system uses the prompt selected above. When filled, the custom prompt replaces it entirely. Timestamp rules are still auto-appended (unless your prompt already includes them).",
+      "defaultCustomPlaceholder": "Leave blank to use the default prompt"
+    }
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "close": "Close"
+  },
+  "toast": {
+    "saved": "Saved",
+    "error": "Error",
+    "copied": "Copied"
+  },
+  "transcript": {
+    "copyOk": "Copied!",
+    "copyFail": "Copy failed"
+  }
+}

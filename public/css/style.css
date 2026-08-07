@@ -1737,3 +1737,32 @@ body {
   background: var(--bg-soft);
   border-color: var(--primary);
 }
+
+/* Locale switcher button — header, mirrors theme button styling */
+.header__locale-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  transition: background 0.1s, border-color 0.1s;
+}
+.header__locale-btn:hover {
+  background: var(--bg-soft);
+  border-color: var(--primary);
+}
+.locale-btn__icon {
+  font-size: 13px;
+  line-height: 1;
+}
+.locale-btn__label {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}

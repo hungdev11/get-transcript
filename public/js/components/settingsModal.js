@@ -2,7 +2,7 @@ import { setKey, getKey, setConfig, getConfig, PROVIDERS, readKeys, listModels, 
 import { api } from '../api.js';
 import { showToast } from './toast.js';
 import { withButtonLoading } from './loading.js';
-import { t } from '../i18n.mjs';
+import { t, onLocaleChange } from '../i18n.mjs';
 
 /**
  * Settings modal — single tabbed dialog owning BOTH AI config and prompt
@@ -235,6 +235,21 @@ function buildModal(modal) {
     body.innerHTML = '';
     body.appendChild(renderedPane.get(tabId));
   }
+
+  // Locale change → drop cached shell + panes so the next open re-renders
+  // every label (title, tab bar, save/cancel, AI form, Prompt form). The
+  // shell's renderShell() is gated by a class presence check, so we wipe
+  // the shell + panes here.
+  onLocaleChange(() => {
+    if (!modal.classList.contains('hidden')) {
+      // Modal currently visible — close + reopen so labels refresh.
+      modal.classList.add('hidden');
+    }
+    const shell = modal.querySelector('.settings-shell');
+    if (shell) shell.remove();
+    renderedPane.clear();
+    primedPane.clear();
+  });
 
   // ---- AI tab ----------------------------------------------------------
   // Same shape as the original settingsModal — provider / API key / model /

@@ -5,7 +5,7 @@ import { createJobItem } from './jobItem.js';
 import { createPlaylistGroup } from './playlistGroup.js';
 import { mountSettingsModal } from './settingsModal.js';
 import { SAMPLE_VIDEO_URL } from '../constants.js';
-import { t } from '../i18n.mjs';
+import { t, onLocaleChange } from '../i18n.mjs';
 
 export function mountSidebar() {
   const form = document.getElementById('input-form');
@@ -86,7 +86,7 @@ export function mountSidebar() {
   }
 
   // Header stats + total progress bar
-  store.subscribe((state) => {
+  const renderStats = (state) => {
     if (statsEl) {
       const s = state.stats || {};
       statsEl.textContent = t('sidebar.statsLine', { total: s.total ?? 0, done: s.done ?? 0, error: s.error ?? 0, queued: s.queued ?? 0 });
@@ -104,10 +104,11 @@ export function mountSidebar() {
     }
     // Banner
     banner.classList.toggle('hidden', !state.blocked);
-  });
+  };
+  store.subscribe(renderStats);
 
   // Job list — flat rows; playlist children get a thin label above them
-  store.subscribe((state) => {
+  const renderList = (state) => {
     const prevScrollTop = list.scrollTop;
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 50;
 
@@ -168,6 +169,15 @@ export function mountSidebar() {
 
     if (nearBottom) list.scrollTop = list.scrollHeight;
     else list.scrollTop = prevScrollTop;
+  };
+  store.subscribe(renderList);
+
+  // Re-render both panels on locale change. The store subscribers above
+  // already call t() with the current locale, but if no store emit follows
+  // the locale flip, the DOM stays in the old language. Force a refresh.
+  onLocaleChange(() => {
+    renderStats(store.state);
+    renderList(store.state);
   });
 
   // Resizable sidebar

@@ -18,7 +18,7 @@ import { renderMarkdown } from './markdown.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { withButtonLoading } from './loading.js';
-import { t } from '../i18n.mjs';
+import { t, onLocaleChange } from '../i18n.mjs';
 
 // jobId -> array of {role: 'user'|'model', text, ts}
 const qnaThreads = new Map();
@@ -40,6 +40,13 @@ export function clearQaThreadCache(jobId) {
 }
 
 export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
+  // Clean up the previous mount's localechange listener (if any). qaThread
+  // re-mounts on every tab switch / SSE update — without this the module-
+  // level listener Set would grow forever, and each one would try to touch
+  // DOM nodes that no longer exist.
+  if (rootEl && typeof rootEl._qaUnsubLocale === 'function') {
+    rootEl._qaUnsubLocale();
+  }
   rootEl.innerHTML = '';
   rootEl.className = 'detail__qa';
 
@@ -254,4 +261,22 @@ export function mountQaThread(rootEl, { job, onQuestionsUpdated } = {}) {
       submitBtn.textContent = t('qa.askSubmit');
     }
   });
+
+  // Locale change → re-render every t()-driven label here (suggestion
+  // header, regenerate button, ask input placeholder, submit/loading
+  // labels, empty state, user/refused bubble headers, refused tag). The
+  // chat history itself is server-emitted (the user wrote it) and stays
+  // untouched. Reset lastRenderedHash so renderThread() isn't short-
+  // circuited when the bubble text length happens to match.
+  const unsubLocale = onLocaleChange(() => {
+    lastRenderedHash = '';
+    renderSuggestions(qnaSuggestions.get(job.id) || (Array.isArray(job.suggestedQuestions) ? job.suggestedQuestions : []));
+    renderRegenerateBtn();
+    renderThread();
+    askInput.placeholder = t('qa.askPlaceholder');
+    submitBtn.textContent = t('qa.askSubmit');
+  });
+  // Mount-scope unsubscribe (qaThread re-mounts on tab switches so this
+  // closure only has to live for one mount).
+  rootEl._qaUnsubLocale = unsubLocale;
 }
