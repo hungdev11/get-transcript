@@ -73,7 +73,7 @@ The server listens on `http://localhost:3367` by default. Override with the `POR
 Tất cả qua biến môi trường — không có file `.env.example`, đặt trực tiếp trong shell hoặc trình quản lý process.  
 All configuration via environment variables — there is no `.env.example`; set them in your shell or process manager.
 
-| Biến / Var | Mặc định / Default | � nghĩa / Meaning |
+| Biến / Var | Mặc định / Default | Ý nghĩa / Meaning |
 |---|---|---|
 | `PORT` | `3367` | Cổng HTTP / HTTP port |
 | `DATA_DIR` | `./data` | Lưu `jobs.json` + summaries / holds `jobs.json` + summaries |
@@ -113,7 +113,7 @@ Pick vi or en from the dropdown next to the URL input. The choice is forwarded t
 node --experimental-vm-modules node_modules/jest/bin/jest.js
 ```
 
-Test suite gồm cả server (Supertest) l�n các helper phía client.  
+Test suite gồm cả server (Supertest) lẫn các helper phía client.  
 The test suite covers both the server (Supertest) and client-side helpers.
 
 ### Triển khai / Deploy
@@ -143,7 +143,7 @@ Lấy transcript (phụ đề) từ video hoặc playlist YouTube, lưu thành f
 
 ### Cài đặt
 
-Cần Python 3.9 tr� lên (đang chạy trên 3.14).
+Cần Python 3.9 trở lên (đang chạy trên 3.14).
 
 ```bash
 pip install yt-dlp youtube-transcript-api
@@ -193,7 +193,7 @@ transcripts/
 python3 run.py <url> [<url> ...]   # link trực tiếp, bỏ qua input.txt
 python3 run.py -l en               # ưu tiên tiếng Anh (mặc định: vi en)
 python3 run.py -t                  # kèm mốc thời gian [00:01]
-python3 run.py -d bai-giang        # đ�i thư mục xuất
+python3 run.py -d bai-giang        # đổi thư mục xuất
 python3 run.py -f                  # tải lại cả file đã có
 python3 run.py --no-playlist       # link có list= thì chỉ lấy đúng video đó
 ```
@@ -220,7 +220,7 @@ Cột 2-4 để trống cũng được — khi đó file đặt tên theo video 
 
 ### Khi bị YouTube chặn
 
-YouTube giới hạn số lần lấy phụ đề từ một IP. Chạm ngưỡng thì script d�ng:
+YouTube giới hạn số lần lấy phụ đề từ một IP. Chạm ngưỡng thì script dừng:
 
 ```
 [42/100] bị chặn — chờ 30s rồi thử lại...
@@ -228,12 +228,12 @@ YouTube giới hạn số lần lấy phụ đề từ một IP. Chạm ngưỡn
 
 Còn 59 video chưa lấy.
 Chờ ít nhất 1 tiếng rồi chạy lại: python3 run.py --skip-expand
-(file đã tải sẽ tự động b� qua)
+(file đã tải sẽ tự động bỏ qua)
 ```
 
 Chờ rồi chạy lại đúng lệnh nó gợi ý. Không mất dữ liệu — file đã tải được giữ nguyên và bỏ qua.
 
-**Chặn kéo dài bao lâu?** Đo thực tế trên máy này: sau **1 gi� vẫn chưa hết**. Google không công bố thời gian, không trả header `Retry-After`, và thời gian có thể thay đổi tùy mức độ vi phạm. Đừng chạy lại liên tục — mỗi lần thử khi đang bị chặn có thể kéo dài thêm thời gian.
+**Chặn kéo dài bao lâu?** Đo thực tế trên máy này: sau **1 giờ vẫn chưa hết**. Google không công bố thời gian, không trả header `Retry-After`, và thời gian có thể thay đổi tùy mức độ vi phạm. Đừng chạy lại liên tục — mỗi lần thử khi đang bị chặn có thể kéo dài thêm thời gian.
 
 Muốn tự đo trên máy bạn:
 
