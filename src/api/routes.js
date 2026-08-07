@@ -43,7 +43,7 @@ function attachRoutes(app, { store, bus, worker, summaryStore, promptsDir, expan
         url,
         videoId: parsed.isMix ? parsed.videoId : (parsed.type === 'video' ? parsed.videoId : null),
         playlistName: parsed.playlistId || null,
-        languages: Array.isArray(languages) && languages.length > 0 ? languages : ['en'],
+        languages: Array.isArray(languages) && languages.length > 0 ? languages : ['vi'],
       });
     } catch (err) {
       if (err instanceof JobLimitReachedError) {

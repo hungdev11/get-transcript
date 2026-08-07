@@ -131,6 +131,21 @@ body {
 
 .input-form__submit:hover { background: var(--primary-hover); }
 
+.input-form__lang {
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+}
+.input-form__lang:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
 /* Sample video button — secondary action below the URL input. Visible only
    when the sidebar is rendered; doesn't take focus from the input field. */
 .sample-btn {

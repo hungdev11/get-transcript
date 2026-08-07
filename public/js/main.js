@@ -12,6 +12,23 @@ async function main() {
   await initI18n();
   applyTranslations();
 
+  // 0b. Restore persisted summary-language preference (separate from i18n
+  // UI locale — this controls the language of the AI-generated summary).
+  const SUMMARY_LANG_KEY = 'app.summaryLanguage';
+  try {
+    const saved = localStorage.getItem(SUMMARY_LANG_KEY);
+    if (saved === 'vi' || saved === 'en') {
+      const sel = document.getElementById('summary-language');
+      if (sel) sel.value = saved;
+    }
+  } catch (err) {}
+  const summarySel = document.getElementById('summary-language');
+  if (summarySel) {
+    summarySel.addEventListener('change', (e) => {
+      try { localStorage.setItem(SUMMARY_LANG_KEY, e.target.value); } catch (err) {}
+    });
+  }
+
   // 1. Load initial data
   try {
     const jobs = await api.listJobs();

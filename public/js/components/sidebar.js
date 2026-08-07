@@ -31,9 +31,12 @@ export function mountSidebar() {
     e.preventDefault();
     const url = input.value.trim();
     if (!url) return;
+    // Read summary language from dropdown (defaults to 'vi' when missing).
+    const langSel = document.getElementById('summary-language');
+    const summaryLanguage = langSel ? langSel.value : 'vi';
     showOverlay(t('loading.submit'));
     try {
-      await api.submitJob(url);
+      await api.submitJob(url, [summaryLanguage]);
       input.value = '';
     } catch (err) {
       const code = err.code || (err.body && err.body.code);
