@@ -588,6 +588,76 @@ describe('provider routing', () => {
     await expect(summarize({ promptContent: 'p', transcript: 't' }))
       .rejects.toMatchObject({ code: 'SUMMARIZE_FAILED', status: 401 });
   });
+
+  test('Anthropic request uses max_tokens = 64000 (model max, anti-truncation)', async () => {
+    setConfig({ provider: 'anthropic', model: 'claude-haiku-4-5', customModel: '' });
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }) };
+    };
+    await summarize({ promptContent: 'p', transcript: 't' });
+    const body = JSON.parse(captured.opts.body);
+    // Older code used 8192 which silently truncated long Vietnamese summaries.
+    // claude-sonnet-4-5 / claude-haiku-4-5 both cap at 64000.
+    expect(body.max_tokens).toBe(64000);
+  });
+
+  test('Anthropic throws SUMMARIZE_TRUNCATED when stop_reason = max_tokens', async () => {
+    setConfig({ provider: 'anthropic', model: 'claude-haiku-4-5', customModel: '' });
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        content: [{ type: 'text', text: 'partial summary that ends mid-sentence' }],
+        stop_reason: 'max_tokens',
+      }),
+    });
+    let caught;
+    try {
+      await summarize({ promptContent: 'p', transcript: 't' });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect(caught.code).toBe('SUMMARIZE_TRUNCATED');
+    expect(caught.partialText).toContain('partial summary');
+  });
+
+  test('OpenAI request uses max_tokens = 16384 (anti-truncation, gpt-4o family max)', async () => {
+    setConfig({ provider: 'openai', model: 'gpt-4o-mini', customModel: '' });
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) };
+    };
+    await summarize({ promptContent: 'p', transcript: 't' });
+    const body = JSON.parse(captured.opts.body);
+    // Older code sent no max_tokens at all, relying on the model's own
+    // default — which is often too low for long summaries. Explicit cap
+    // matches gpt-4o / gpt-4o-mini max output.
+    expect(body.max_tokens).toBe(16384);
+  });
+
+  test('OpenAI throws SUMMARIZE_TRUNCATED when finish_reason = length', async () => {
+    setConfig({ provider: 'openai', model: 'gpt-4o-mini', customModel: '' });
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: 'partial summary that ends mid-sentence' }, finish_reason: 'length' }],
+      }),
+    });
+    let caught;
+    try {
+      await summarize({ promptContent: 'p', transcript: 't' });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect(caught.code).toBe('SUMMARIZE_TRUNCATED');
+    expect(caught.partialText).toContain('partial summary');
+  });
 });
 
 describe('listModels', () => {

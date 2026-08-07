@@ -291,7 +291,13 @@ async function callAnthropicImpl({ apiKey, model, baseURL, systemPrompt, userTex
       model,
       system: systemPrompt,
       messages,
-      max_tokens: 8192,
+      // Anthropic REQUIRES max_tokens. Older code used 8192 which silently
+      // truncated long Vietnamese summaries. claude-sonnet-4-5 and
+      // claude-haiku-4-5 both cap at 64000 output tokens — use that so even
+      // 4-hour videos finish. finishReason="max_tokens" still catches the
+      // rare pathological case (see Gemini equivalent below for the same
+      // pattern).
+      max_tokens: 64000,
       temperature: 0.4,
     }),
   });
@@ -303,7 +309,16 @@ async function callAnthropicImpl({ apiKey, model, baseURL, systemPrompt, userTex
   }
 
   const data = await res.json();
+  // Anthropic returns stop_reason: 'end_turn' | 'max_tokens' | 'stop_sequence' |
+  // 'tool_use'. 'max_tokens' = output hit the cap mid-stream; same silent-
+  // truncation failure mode as Gemini's finishReason="MAX_TOKENS".
   const text = data?.content?.filter(b => b.type === 'text').map(b => b.text || '').join('') || '';
+  if (data?.stop_reason === 'max_tokens') {
+    const err = new Error('LLM trả về response bị cắt (vượt max_tokens)');
+    err.code = 'SUMMARIZE_TRUNCATED';
+    err.partialText = text;
+    throw err;
+  }
   if (!text) {
     const err = new Error('LLM trả về response rỗng');
     err.code = 'SUMMARIZE_EMPTY';
@@ -336,6 +351,13 @@ async function callOpenAIImpl({ apiKey, model, baseURL, systemPrompt, userText, 
       model,
       messages,
       temperature: 0.4,
+      // OpenAI defaults to a model-specific cap (often 4096 for older models,
+      // 16384 for gpt-4o family). Setting it explicitly to the gpt-4o family
+      // max keeps long summaries complete and matches what we do for Gemini
+      // (65536) and Anthropic (64000). OpenAI-compatible proxies (OpenRouter,
+      // Ollama, etc.) typically honor the field at face value, so the cap is
+      // best-effort there.
+      max_tokens: 16384,
     }),
   });
 
@@ -346,7 +368,17 @@ async function callOpenAIImpl({ apiKey, model, baseURL, systemPrompt, userText, 
   }
 
   const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content || '';
+  const choice = data?.choices?.[0];
+  const text = choice?.message?.content || '';
+  // OpenAI uses finish_reason: 'stop' | 'length' | 'content_filter' |
+  // 'tool_calls'. 'length' = output hit the cap mid-stream; same silent-
+  // truncation failure mode as the other two providers.
+  if (choice?.finish_reason === 'length') {
+    const err = new Error('LLM trả về response bị cắt (vượt max_tokens)');
+    err.code = 'SUMMARIZE_TRUNCATED';
+    err.partialText = text;
+    throw err;
+  }
   if (!text) {
     const err = new Error('LLM trả về response rỗng');
     err.code = 'SUMMARIZE_EMPTY';
