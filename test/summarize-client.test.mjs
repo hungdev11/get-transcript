@@ -288,6 +288,47 @@ describe('summarize()', () => {
     await expect(summarize({ promptContent: 'p', transcript: 't' }))
       .rejects.toMatchObject({ code: 'SUMMARIZE_FAILED', status: 429 });
   });
+
+  test('Gemini request includes maxOutputTokens >= 8192 (anti-truncation)', async () => {
+    let captured;
+    global.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+      };
+    };
+    await summarize({ promptContent: 'p', transcript: 't' });
+    const body = JSON.parse(captured.opts.body);
+    // Regression: earlier the call sent generationConfig with only temperature,
+    // no maxOutputTokens. Gemini's default cap then silently truncated long
+    // summaries mid-word. Set an explicit high cap (matches Anthropic's 8192).
+    expect(body.generationConfig.maxOutputTokens).toBeGreaterThanOrEqual(8192);
+  });
+
+  test('throws SUMMARIZE_TRUNCATED when Gemini returns finishReason=MAX_TOKENS', async () => {
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{
+          finishReason: 'MAX_TOKENS',
+          content: { parts: [{ text: 'partial summary that ends mid-sentence' }] },
+        }],
+      }),
+    });
+    let caught;
+    try {
+      await summarize({ promptContent: 'p', transcript: 't' });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect(caught.code).toBe('SUMMARIZE_TRUNCATED');
+    // Caller can fall back to the partial text if desired.
+    expect(caught.partialText).toContain('partial summary');
+  });
 });
 
 describe('generateSuggestedQuestions()', () => {

@@ -235,7 +235,7 @@ async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents,
-      generationConfig: { temperature: 0.4 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
     }),
   });
 
@@ -246,7 +246,19 @@ async function callGeminiImpl({ apiKey, model, baseURL, systemPrompt, userText, 
   }
 
   const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+  const candidate = data?.candidates?.[0];
+  const text = candidate?.content?.parts?.map(p => p.text || '').join('') || '';
+  // Gemini truncates silently when the output exceeds maxOutputTokens — the
+  // response is 2xx OK with finishReason="MAX_TOKENS" and no error. Without
+  // this check, the user sees a summary that ends mid-sentence / mid-word and
+  // has no idea why. Surface as a distinct error so the caller can decide
+  // (retry with higher cap, or show a "response truncated" toast).
+  if (candidate?.finishReason === 'MAX_TOKENS') {
+    const err = new Error('LLM trả về response bị cắt (vượt maxOutputTokens)');
+    err.code = 'SUMMARIZE_TRUNCATED';
+    err.partialText = text;
+    throw err;
+  }
   if (!text) {
     const err = new Error('LLM trả về response rỗng');
     err.code = 'SUMMARIZE_EMPTY';

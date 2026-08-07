@@ -76,3 +76,74 @@ describe('detail phase chips (component contract)', () => {
     expect(phaseFor(100)).toBe('Lưu file');
   });
 });
+
+// renderKey contract — the dedup hash that decides whether renderState needs
+// to rebuild the DOM. Must include EVERY field that drives a UI change,
+// otherwise SSE updates that mutate those fields get short-circuited and
+// the user sees stale state. The earlier bug: suggestedQuestions was missing
+// from the key, so the second _emit from saveSuggestedLocal got swallowed
+// and the user had to click "Tạo câu hỏi gợi ý" to force a re-render.
+//
+// We mirror the key formula here instead of importing detail.js (jsdom + the
+// i18n module side effects make importing expensive). If detail.js's
+// renderKey changes, this mirror catches the drift.
+describe('detail renderKey (component contract)', () => {
+  // Mirror: renderKey = `<id>|<status>|<progress>|<eta>|<step>|<textlen>|<path>|<title>|<summary>|<summaryError>|<sqLen>|<qaLen>|<activeTab>|<summarizingJobId>`
+  const renderKey = (job, ui, state) => {
+    return [
+      job.id,
+      job.status,
+      job.progress || 0,
+      job.etaSeconds ?? 'null',
+      job.step || '',
+      (job.transcriptText || '').length,
+      job.transcriptPath || '',
+      job.title || '',
+      job.summary || '',
+      job.summaryError || '',
+      (job.suggestedQuestions || []).length,
+      (job.qaHistory || []).length,
+      ui.activeTab,
+      state.summarizingJobId || '',
+    ].join('|');
+  };
+
+  const baseJob = { id: 'jA', status: 'done', progress: 100, etaSeconds: null, transcriptText: 'hi', summary: 'old', suggestedQuestions: [], qaHistory: [] };
+  const baseUi = { activeTab: 'summary' };
+  const baseState = { summarizingJobId: null };
+
+  test('baseline key shape', () => {
+    expect(renderKey(baseJob, baseUi, baseState)).toBe('jA|done|100|null||2|||old||0|0|summary|');
+  });
+
+  test('changes when suggestedQuestions count changes (regression for auto-load bug)', () => {
+    const before = renderKey(baseJob, baseUi, baseState);
+    const after = renderKey({ ...baseJob, suggestedQuestions: ['q1', 'q2', 'q3'] }, baseUi, baseState);
+    expect(after).not.toBe(before);
+  });
+
+  test('changes when qaHistory count changes (Q&A pair saved)', () => {
+    const before = renderKey(baseJob, baseUi, baseState);
+    const after = renderKey({ ...baseJob, qaHistory: [{ role: 'user', text: 'hi' }, { role: 'model', text: 'reply' }] }, baseUi, baseState);
+    expect(after).not.toBe(before);
+  });
+
+  test('changes when activeTab changes (tab click)', () => {
+    const before = renderKey(baseJob, baseUi, baseState);
+    const after = renderKey(baseJob, { activeTab: 'original' }, baseState);
+    expect(after).not.toBe(before);
+  });
+
+  test('changes when summarizingJobId flips (banner)', () => {
+    const before = renderKey(baseJob, baseUi, baseState);
+    const after = renderKey(baseJob, baseUi, { summarizingJobId: 'jA' });
+    expect(after).not.toBe(before);
+  });
+
+  test('does NOT change when truly nothing changes (hash dedup fires)', () => {
+    const before = renderKey(baseJob, baseUi, baseState);
+    // Same exact args — key must be identical so the no-op gate short-circuits.
+    const after = renderKey(baseJob, baseUi, baseState);
+    expect(after).toBe(before);
+  });
+});

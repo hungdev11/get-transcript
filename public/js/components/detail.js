@@ -170,11 +170,16 @@ export function mountDetail() {
   // button, hero state, summary status, error/empty blocks, etc.) picks up
   // the new translation. Reset lastRenderKey to force the full DOM rebuild —
   // otherwise the no-op hash short-circuit at the top of renderState skips
-  // the rebuild and only the `summarizing` bannerEl textContent would refresh
+  // the rebuild and only the `summarizing` bannerEl label would refresh
   // (it's the one piece already pre-rendered outside the renderKey).
+  //
+  // Earlier this code did `bannerEl.innerHTML = t('detail.summarizing')` on
+  // locale change, which clobbered the structured <img> + <span> children
+  // we set up at mount time. We now refresh only the label span — keeps the
+  // spinner GIF alive across locale changes too.
   const onLocaleChanged = () => {
     lastRenderKey = '';
-    bannerEl.innerHTML = t('detail.summarizing');
+    bannerLabel.textContent = t('detail.summarizing');
     onSubscribe(store.state);
   };
   const unsubLocale = onLocaleChange(onLocaleChanged);
@@ -218,7 +223,16 @@ export function mountDetail() {
     // to re-run render so bannerEl reflects the latest target. The banner
     // still lives outside `root` and isn't itself rebuilt — this just
     // gates the display-flip refresh on the right state change.
-    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${state2.activeTab}|${state2.summarizingJobId || ''}`;
+    // suggestedQuestions and qaHistory lengths are also in the key: the
+    // summarize pipeline saves summary + suggestedQuestions in parallel via
+    // Promise.all, so each PATCH fires a separate _emit. If suggestedQuestions
+    // weren't here, the second emit would short-circuit and qaThread would
+    // never mount with the freshly generated suggestions — user would have to
+    // click "Tạo câu hỏi gợi ý" to force a re-render. Same for qaHistory
+    // (each new Q&A pair saved server-side triggers _emit). We use `.length`
+    // (not full content) because detail panels can hold large Q&A histories
+    // and we only need to know "did this change?" for the no-op gate.
+    const renderKey = `${fullJob.id}|${fullJob.status}|${fullJob.progress || 0}|${fullJob.etaSeconds ?? 'null'}|${fullJob.step || ''}|${(fullJob.transcriptText || '').length}|${fullJob.transcriptPath || ''}|${fullJob.title || ''}|${fullJob.summary || ''}|${fullJob.summaryError || ''}|${(fullJob.suggestedQuestions || []).length}|${(fullJob.qaHistory || []).length}|${state2.activeTab}|${state.summarizingJobId || ''}`;
     if (renderKey === lastRenderKey) return;
     lastRenderKey = renderKey;
 
